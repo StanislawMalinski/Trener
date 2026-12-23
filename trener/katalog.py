@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 
+from . import bloki
+
 CECHY = {
     "wytrzymalosc": "Wytrzymałość",
     "sila": "Siła",
@@ -10,7 +12,6 @@ CECHY = {
     "wytrzymalosc_silowa": "Wytrzymałość siłowa",
 }
 TYPY = {"Q": "jakościowa", "E": "łatwa", "R": "regeneracyjna"}
-RODZAJE = {"rozgrzewka", "glowna", "dodatki", "schlodzenie"}
 CZESCI_CIALA = {
     "palce": "Palce", "lokiec": "Łokieć", "bark": "Bark", "nadgarstek": "Nadgarstek",
     "plecy": "Plecy", "kolano": "Kolano", "inne": "Inne",
@@ -19,18 +20,25 @@ MIEJSCA = {"dom": "Dom", "boulderownia": "Boulderownia", "ergometr": "Ergometr",
 
 
 class Katalog:
+    """Sesje z plików, a na nich własne sesje użytkownika z bazy."""
+
     def __init__(self, dyscypliny):
         self.dyscypliny = {d["id"]: d for d in dyscypliny}
-        self.sesje = {}
+        self.wbudowane = {}
         for d in dyscypliny:
             for s in d["sesje"]:
-                s = {"cecha": None, "zamiennik": False, "na_czerwona": False, "obciazenie": [], **s,
-                     "dyscyplina": d["id"]}
-                s.setdefault("bol", s["obciazenie"])
                 _sprawdz(s)
-                if s["id"] in self.sesje:
+                s = {"cecha": None, "zamiennik": False, "na_czerwona": False, "obciazenie": [], **s,
+                     "dyscyplina": d["id"], "bloki": [bloki.z_pliku(b) for b in s["bloki"]]}
+                s.setdefault("bol", s["obciazenie"])
+                if s["id"] in self.wbudowane:
                     raise ValueError(f"Powtórzony identyfikator sesji: {s['id']}")
-                self.sesje[s["id"]] = s
+                self.wbudowane[s["id"]] = s
+        self.sesje = dict(self.wbudowane)
+
+    def ustaw_wlasne(self, wlasne):
+        """Własna sesja o id sesji wbudowanej zastępuje ją na tym samym miejscu listy."""
+        self.sesje = {**self.wbudowane, **{s["id"]: s for s in wlasne if s["dyscyplina"] in self.dyscypliny}}
 
     def lista(self, dyscyplina, typ, cecha=None, zamiennik=False):
         return [s for s in self.sesje.values()
@@ -44,7 +52,7 @@ def _sprawdz(s):
     if not any(b["rodzaj"] == "glowna" for b in s["bloki"]):
         raise ValueError(f"Sesja {s['id']}: brak części głównej")
     for b in s["bloki"]:
-        if b["rodzaj"] not in RODZAJE:
+        if b["rodzaj"] not in bloki.RODZAJE:
             raise ValueError(f"Sesja {s['id']}: nieznany rodzaj bloku {b['rodzaj']}")
 
 

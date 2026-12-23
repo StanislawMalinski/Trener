@@ -16,17 +16,11 @@
       <div><strong>{{ z.nazwa }}</strong>{% if z.start <= dzis <= z.koniec %} <span class="znak">Teraz</span>{% endif %}
         <span>{{ z.start|krotka }}–{{ z.koniec|krotka }}, {{ z.tygodnie }} tyg. Akcent: {{ CECHY[z.cecha]|lower }}.</span>
         <span>W tygodniu: {{ z.q }} jakościowe, {{ z.e }} łatwe, {{ z.r }} regeneracyjne.</span></div>
-      <div class="akcje">
-        <a href="/makro/{{ m.id }}/mezo/{{ z.id }}">Edytuj</a>
-        {% if not loop.first %}<form method="post" action="/mezo/{{ z.id }}/przesun"><button class="link" name="kierunek" value="wyzej">Wcześniej</button></form>{% endif %}
-        {% if not loop.last %}<form method="post" action="/mezo/{{ z.id }}/przesun"><button class="link" name="kierunek" value="nizej">Później</button></form>{% endif %}
-        <form method="post" action="/mezo/{{ z.id }}/usun"><button class="link" data-pewne="Kliknij, by usunąć">Usuń</button></form>
-      </div>
     </li>
     {% endfor %}
   </ol>
   {% else %}<p class="pusto">Ten makrocykl nie ma jeszcze mezocykli.</p>{% endif %}
-  <div class="akcje"><a class="przycisk drugi" href="/makro/{{ m.id }}/mezo">Dodaj mezocykl</a>
+  <div class="akcje"><a class="przycisk drugi" href="/makro/{{ m.id }}/edytor">Edytuj bloki</a>
   <form method="post" action="/makro/{{ m.id }}/usun"><button class="link" data-pewne="Kliknij, by usunąć cały makrocykl">Usuń makrocykl</button></form></div>
 </section>
 {% else %}

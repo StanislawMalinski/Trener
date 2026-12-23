@@ -7,13 +7,14 @@
 <link rel="icon" href="/static/ikona.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/styl.css">
 <script src="/static/app.js" defer></script>
+{% block skrypty %}{% endblock %}
 </head>
 <body>
 <nav aria-label="Główna">
-  {% for adres, id, nazwa in [("/", "dzis", "Dziś"), ("/plan", "plan", "Plan"), ("/historia", "historia", "Historia"), ("/ustawienia", "ustawienia", "Ustawienia")] %}
-  <a href="{{ adres }}"{% if strona == id or (id == "dzis" and strona == "poranek") or (id == "plan" and strona == "mezo") %} aria-current="page"{% endif %}>{{ nazwa }}</a>
+  {% for adres, id, nazwa in [("/", "dzis", "Dziś"), ("/plan", "plan", "Plan"), ("/sesje", "sesje", "Sesje"), ("/historia", "historia", "Historia"), ("/ustawienia", "ustawienia", "Ustawienia")] %}
+  <a href="{{ adres }}"{% if strona == id or (id == "dzis" and strona == "poranek") or (id == "plan" and strona == "edytor_makro") or (id == "sesje" and strona == "edytor_sesji") %} aria-current="page"{% endif %}>{{ nazwa }}</a>
   {% endfor %}
 </nav>
-<main>{% block tresc %}{% endblock %}</main>
+<main{% if strona.startswith("edytor") %} class="szeroka"{% endif %}>{% block tresc %}{% endblock %}</main>
 </body>
 </html>

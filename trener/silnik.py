@@ -5,6 +5,7 @@ Czyste funkcje: cały stan wchodzi w argumentach, nic nie jest zapisywane.
 import math
 from datetime import timedelta
 
+from .bloki import sekundy
 from .gotowosc import CZERWONA, ZIELONA, ZOLTA, zaokr
 from .katalog import MIEJSCA
 from .parametry import dojazd, przejazd
@@ -17,64 +18,86 @@ def _sufit(x):
 
 
 def _suma(bloki):
-    return sum(b["min"] for b in bloki)
+    return sum(b["s"] for b in bloki)
 
 
 def t_pelny(sesja):
-    return sum(b["min"] if "min" in b else b["serie"] * b["min_serii"] for b in sesja["bloki"])
+    """Pełny czas sesji w minutach."""
+    return sum(map(sekundy, sesja["bloki"])) / 60
 
 
 def dopasuj(sesja, limit, p, wariant="pelny"):
     """Bloki sesji mieszczące się w limicie minut albo None, gdy limit jest poniżej T_min.
 
+    Pętle skracają się o całe serie, kroki o pełne minuty. Liczone w sekundach.
     wariant: pelny, lite (mniej serii) albo polowa (sesja E w czerwonej strefie).
     """
     if wariant == "polowa":
         limit = min(limit, t_pelny(sesja) * p["udzial_e_czerwona"])
+    limit *= 60
+    lite = wariant == "lite"
+    if sesja["typ"] == "Q":
+        udzial = p["udzial_min"]
+    else:
+        # w sesjach E i R długość jest dowolna, byle nie symboliczna
+        udzial = min(1, 15 * 60 / sum(sekundy(b) for b in sesja["bloki"] if b["rodzaj"] == "glowna"))
     bloki = []
     for b in sesja["bloki"]:
-        n = {"rodzaj": b["rodzaj"], "nazwa": b["nazwa"], "opis": b["opis"], "serie": None}
-        if b["rodzaj"] == "glowna" and "serie" in b:
-            n["pelne"], n["min_serii"] = b["serie"], b["min_serii"]
-            n["dol"] = _sufit(b["serie"] * p["udzial_min"])
-            n["serie"] = max(n["dol"], zaokr(b["serie"] * p["udzial_lite"])) if wariant == "lite" else b["serie"]
-            n["min"] = n["serie"] * n["min_serii"]
-            if wariant == "lite" and b.get("lite"):
-                n["opis"] += f". Lite: {b['lite'][0].lower()}{b['lite'][1:]}"
+        n = {"rodzaj": b["rodzaj"], "nazwa": b.get("nazwa") or "Przerwa", "opis": b.get("opis", ""), "serie": b.get("serie"),
+             "kroki": b.get("bloki", []), "s": sekundy(b), "przerwa": b["typ"] == "przerwa", "dol": 0}
+        n["pelne_s"] = n["s"]
+        if n["serie"]:
+            n["s_serii"], n["pelne"] = n["s"] // n["serie"], n["serie"]
+        if b["rodzaj"] == "glowna" and n["serie"]:
+            n["dol"] = _sufit(b["serie"] * udzial)
+            if lite:
+                n["serie"] = max(n["dol"], zaokr(b["serie"] * p["udzial_lite"]))
+                n["s"] = n["serie"] * n["s_serii"]
         elif b["rodzaj"] == "glowna":
-            # praca ciągła: w sesjach E i R długość jest dowolna, byle nie symboliczna
-            n["min"], n["dol"] = b["min"], min(b["min"], 15)
-        else:
-            n["min"] = b["min"]
-            n["dol"] = b.get("min_min", b["min"]) if b["rodzaj"] == "rozgrzewka" else 0
-            n["zalecane"] = b.get("zalecane", 0)
+            # przerwy i krótkie kroki zostają w całości
+            caly = n["przerwa"] or n["s"] < 5 * 60
+            n["dol"] = n["s"] if caly else min(n["s"], _sufit(n["s"] * udzial / 60) * 60)
+            if lite and not caly:
+                n["s"] = max(n["dol"], zaokr(n["s"] * p["udzial_lite"] / 60) * 60)
+        elif b["rodzaj"] == "rozgrzewka":
+            n["dol"] = b.get("min_s", n["s"])
+        n["zalecane"] = b.get("min_s", 0)
+        if lite and b.get("lite"):
+            n["opis"] += f"{'. ' if n['opis'] else ''}Lite: {b['lite'][0].lower()}{b['lite'][1:]}"
         bloki.append(n)
 
-    def utnij(rodzaj, podloga):
-        for n in bloki:
-            nadmiar = _suma(bloki) - limit
-            if n["rodzaj"] == rodzaj and nadmiar > 0:
-                n["min"] = max(min(n["min"], podloga(n)), n["min"] - nadmiar)
+    def skroc(n, podloga):
+        nadmiar = _suma(bloki) - limit
+        if nadmiar <= 0 or n["s"] <= podloga:
+            return
+        if n["serie"]:
+            n["serie"] = max(_sufit(podloga / n["s_serii"]), math.floor((n["s"] - nadmiar) / n["s_serii"]))
+            n["s"] = n["serie"] * n["s_serii"]
+        else:
+            n["s"] = max(podloga, math.floor((n["s"] - nadmiar) / 60) * 60)
 
-    utnij("schlodzenie", lambda n: n["zalecane"])
-    utnij("dodatki", lambda n: 0)
-    utnij("rozgrzewka", lambda n: n["dol"])
-    utnij("schlodzenie", lambda n: 0)
+    for rodzaj, podloga in (("schlodzenie", "zalecane"), ("dodatki", None), ("rozgrzewka", "dol"), ("schlodzenie", None)):
+        for n in bloki:
+            if n["rodzaj"] == rodzaj:
+                skroc(n, n[podloga] if podloga else 0)
     while _suma(bloki) > limit:
-        do_ciecia = [n for n in bloki if n["serie"] and n["serie"] > n["dol"]]
+        do_ciecia = [n for n in bloki if n["rodzaj"] == "glowna" and n["serie"] and n["serie"] > n["dol"]]
         if not do_ciecia:
             break
         n = max(do_ciecia, key=lambda n: n["serie"] / n["pelne"])
         n["serie"] -= 1
-        n["min"] = n["serie"] * n["min_serii"]
+        n["s"] -= n["s_serii"]
     for n in bloki:
-        if n["rodzaj"] == "glowna" and not n["serie"] and _suma(bloki) > limit:
-            n["min"] = max(n["dol"], n["min"] - (_suma(bloki) - limit))
+        if n["rodzaj"] == "glowna" and not n["serie"]:
+            skroc(n, n["dol"])
     if _suma(bloki) > limit:
         return None
-    # resztki krótsze niż 3 min nie są osobnym blokiem
-    return [{k: n[k] for k in ("rodzaj", "nazwa", "opis", "serie", "min")}
-            for n in bloki if n["min"] >= 3 or n["rodzaj"] in ("rozgrzewka", "glowna")]
+    # resztki po skróceniu krótsze niż 3 min nie są osobnym blokiem
+    bloki = [n for n in bloki if n["s"] and (n["s"] == n["pelne_s"] or n["s"] >= 180 or n["rodzaj"] in ("rozgrzewka", "glowna"))]
+    while bloki and bloki[-1]["przerwa"]:
+        bloki.pop()
+    return [{**{k: n[k] for k in ("rodzaj", "nazwa", "opis", "serie", "s", "kroki", "przerwa")},
+             "min": n["s"] / 60, "skrocony": n["s"] < n["pelne_s"]} for n in bloki]
 
 
 # --- wybór sesji -----------------------------------------------------------------------
@@ -143,7 +166,7 @@ class _Dzien:
             "typ": sesja["typ"], "cecha": sesja["cecha"], "miejsce": sesja["miejsce"],
             "miejsce_nazwa": MIEJSCA.get(sesja["miejsce"], sesja["miejsce"].capitalize()),
             "wariant": wariant, "etykieta": etykieta, "rpe": sesja["rpe"], "bloki": bloki,
-            "min": _suma(bloki), "stop": self.katalog.dyscypliny[sesja["dyscyplina"]]["stop"] if sesja["typ"] != "R" else None,
+            "min": _sufit(_suma(bloki) / 60), "stop": self.katalog.dyscypliny[sesja["dyscyplina"]]["stop"] if sesja["typ"] != "R" else None,
         })
         self._trasa()
 
@@ -165,11 +188,11 @@ class _Dzien:
         wariant = "lite" if self.strefa == ZOLTA else "pelny"
         etykieta = "Lite" if wariant == "lite" else "Pełna sesja"
         if bloki := dopasuj(sesja, limit, self.p, wariant):
-            if wariant == "pelny" and any(b["serie"] and b["serie"] < o["serie"] for b in bloki
-                                          for o in sesja["bloki"] if o["nazwa"] == b["nazwa"] and "serie" in o):
+            if wariant == "pelny" and any(b["skrocony"] and b["rodzaj"] == "glowna" for b in bloki):
                 etykieta = "Skrócona do czasu"
-            elif wariant == "pelny" and _suma(bloki) < t_pelny(sesja):
-                etykieta = "Bez dodatków" if not any(b["rodzaj"] == "dodatki" for b in bloki) else "Lekko skrócona"
+            elif wariant == "pelny" and _suma(bloki) < t_pelny(sesja) * 60:
+                mial, ma = (any(b["rodzaj"] == "dodatki" for b in x) for x in (sesja["bloki"], bloki))
+                etykieta = "Bez dodatków" if mial and not ma else "Lekko skrócona"
             self.dodaj(sesja, bloki, wariant, etykieta)
             return True
         for z in self.katalog.lista(sesja["dyscyplina"], "Q", sesja["cecha"], zamiennik=True):

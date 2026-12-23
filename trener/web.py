@@ -1,6 +1,7 @@
 """Interfejs WWW: strony renderowane po stronie serwera."""
 import base64
 import binascii
+import json
 import logging
 import os
 import secrets
@@ -12,15 +13,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 
-from . import baza, katalog as kat, serwis
+from . import baza, bloki, katalog as kat, serwis
+from .bloki import Blad
 from .gotowosc import PYTANIA
 from .parametry import DEFINICJE
-from .serwis import Blad
 
 TU = Path(__file__).parent
 KATALOG = kat.wczytaj()
@@ -38,6 +39,7 @@ MIESIACE = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca
 @asynccontextmanager
 async def start(app):
     baza.przygotuj()
+    odswiez_katalog()
     if not os.environ.get("TRENER_HASLO"):
         logging.getLogger("uvicorn.error").warning("TRENER_HASLO nie jest ustawione: aplikacja działa bez logowania.")
     yield
@@ -52,12 +54,22 @@ def liczba_pl(x):
     return f"{x:g}".replace(".", ",").replace("-", "−")
 
 
+def czas_s(s):
+    """Sekundy jako „40 s”, „8 min” albo „4:50 min”."""
+    s = round(s)
+    if s < 60:
+        return f"{s} s"
+    return f"{s // 60} min" if s % 60 == 0 else f"{s // 60}:{s % 60:02d} min"
+
+
 szablony.env.filters.update(
+    czas_s=czas_s,
     dzien=lambda d: f"{DNI[d.weekday()]}, {d.day} {MIESIACE[d.month - 1]}",
     krotka=lambda d: f"{d.day}.{d.month:02d}",
     liczba=liczba_pl,
     godziny=lambda m: f"{int(m) // 60} h {int(m) % 60:02d} min" if m >= 60 else f"{liczba_pl(m)} min",
 )
+szablony.env.policies["json.dumps_kwargs"] = {}  # bez sortowania kluczy: kolejność cech i części jest znacząca
 szablony.env.globals.update(KATALOG=KATALOG, CECHY=kat.CECHY, TYPY=kat.TYPY, CIALO=kat.CZESCI_CIALA, ANKIETA=ANKIETA,
                             WYKONANIE=serwis.WYKONANIE, SZABLONY=serwis.SZABLONY)
 
@@ -102,6 +114,8 @@ async def straznik(request: Request, dalej):
 
 @app.exception_handler(Blad)
 def pokaz_blad(request, e):
+    if request.headers.get("content-type", "").startswith("application/json"):
+        return JSONResponse({"blad": str(e), "klucz": e.klucz}, 400)
     return szablony.TemplateResponse(request, "blad.html", {"komunikat": str(e), "strona": ""}, status_code=400)
 
 
@@ -109,6 +123,16 @@ def pokaz_blad(request, e):
 
 async def formularz(request: Request):
     return await request.form()
+
+
+async def dane_json(request: Request):
+    try:
+        d = json.loads(await request.body())
+    except (ValueError, RecursionError):
+        d = None
+    if not isinstance(d, dict):
+        raise Blad("Dane z edytora są uszkodzone. Odśwież stronę i spróbuj ponownie.")
+    return d
 
 
 def liczba(f, klucz, opis, typ=int, wymagana=True):
@@ -234,9 +258,9 @@ def plan(request: Request):
 @app.post("/makro")
 def makro(f=Depends(formularz)):
     with baza.polaczenie() as db:
-        serwis.dodaj_makro(db, KATALOG, f.get("dyscyplina"), str(f.get("nazwa", "")), data(f.get("start")),
-                           str(f.get("cel", "")), f.get("szablon"))
-    return na("/plan")
+        mid = serwis.dodaj_makro(db, KATALOG, f.get("dyscyplina"), str(f.get("nazwa", "")), data(f.get("start")),
+                                 str(f.get("cel", "")), f.get("szablon"))
+    return na(f"/makro/{mid}/edytor")
 
 
 @app.post("/makro/{mid}/usun")
@@ -246,47 +270,22 @@ def usun_makro(mid: int):
     return na("/plan")
 
 
-def _formularz_mezo(request, makro_id, mezo_id=None):
+@app.get("/makro/{mid}/edytor")
+def edytor_makro(request: Request, mid: int):
     with baza.polaczenie() as db:
-        m = next((m for m in serwis.plany(db) if m["id"] == makro_id), None)
-    z = next((z for z in m["mezo"] if z["id"] == mezo_id), None) if m else None
-    if not m or (mezo_id and not z):
-        raise Blad("Nie ma takiego cyklu.")
-    return strona(request, "mezo", makro=m, mezo=z, pula=KATALOG.dyscypliny[m["dyscyplina"]]["domyslnie"],
-                  sesje=KATALOG.lista(m["dyscyplina"], "Q"))
+        m = next((m for m in serwis.plany(db) if m["id"] == mid), None)
+    if not m or m["dyscyplina"] not in KATALOG.dyscypliny:
+        raise Blad("Nie ma takiego makrocyklu.")
+    return strona(request, "edytor_makro", makro=m, dane={
+        "tryb": "plan", "bloki": m["uklad"], "cechy": kat.CECHY, "pula": KATALOG.dyscypliny[m["dyscyplina"]]["domyslnie"],
+        "sesje": [{"id": s["id"], "nazwa": s["nazwa"], "cecha": s["cecha"]} for s in KATALOG.lista(m["dyscyplina"], "Q")]})
 
 
-@app.get("/makro/{mid}/mezo")
-def nowe_mezo(request: Request, mid: int):
-    return _formularz_mezo(request, mid)
-
-
-@app.get("/makro/{mid}/mezo/{zid}")
-def edytuj_mezo(request: Request, mid: int, zid: int):
-    return _formularz_mezo(request, mid, zid)
-
-
-@app.post("/makro/{mid}/mezo")
-@app.post("/makro/{mid}/mezo/{zid}")
-def zapisz_mezo(mid: int, zid: int | None = None, f=Depends(formularz)):
+@app.post("/makro/{mid}/edytor")
+def zapisz_makro(mid: int, d=Depends(dane_json)):
     with baza.polaczenie() as db:
-        serwis.zapisz_mezo(db, KATALOG, mid, zid, str(f.get("nazwa", "")), f.get("cecha"), liczba(f, "tygodnie", "Tygodnie"),
-                           *(liczba(f, k, f"Sesje {k.upper()}") for k in "qer"), f.getlist("kolejka"))
-    return na("/plan")
-
-
-@app.post("/mezo/{zid}/usun")
-def usun_mezo(zid: int):
-    with baza.polaczenie() as db:
-        db.execute("DELETE FROM mezocykl WHERE id = ?", (zid,))
-    return na("/plan")
-
-
-@app.post("/mezo/{zid}/przesun")
-def przesun_mezo(zid: int, f=Depends(formularz)):
-    with baza.polaczenie() as db:
-        serwis.przesun_mezo(db, zid, f.get("kierunek"))
-    return na("/plan")
+        serwis.zapisz_makro(db, KATALOG, mid, d.get("nazwa", ""), data(d.get("start")), d.get("cel", ""), d.get("bloki"))
+    return {"adres": "/plan"}
 
 
 @app.post("/przypnij")
@@ -304,6 +303,68 @@ def odepnij(f=Depends(formularz)):
     with baza.polaczenie() as db:
         db.execute("DELETE FROM przypieta WHERE data = ?", (data(f.get("data")).isoformat(),))
     return na("/plan")
+
+
+# --- sesje -----------------------------------------------------------------------------
+
+def odswiez_katalog():
+    """Po każdej zmianie własnych sesji; katalog jest wspólny dla wszystkich stron."""
+    with baza.polaczenie() as db:
+        KATALOG.ustaw_wlasne(serwis.wlasne_sesje(db))
+
+
+@app.get("/sesje")
+def sesje(request: Request):
+    with baza.polaczenie() as db:
+        wlasne = {s["id"] for s in serwis.wlasne_sesje(db)}
+    return strona(request, "sesje", wlasne=wlasne)
+
+
+def _edytor_sesji(request, s, sesja_id, wlasna):
+    return strona(request, "edytor_sesji", s=s, sesja_id=sesja_id, wlasna=wlasna, wbudowana=sesja_id in KATALOG.wbudowane,
+                  MIEJSCA=kat.MIEJSCA, dane={"tryb": "sesja", "bloki": s["bloki"], "rodzaje": bloki.RODZAJE})
+
+
+@app.get("/sesje/nowa")
+def nowa_sesja(request: Request, dyscyplina: str = "", z: str = ""):
+    if wzor := KATALOG.sesje.get(z):
+        s = {**wzor, "nazwa": f"{wzor['nazwa']} (kopia)"}
+    elif dyscyplina in KATALOG.dyscypliny:
+        s = {"nazwa": "", "dyscyplina": dyscyplina, "typ": "Q", "cecha": "sila", "miejsce": "ergometr" if dyscyplina == "ergometr" else "boulderownia",
+             "rpe": 7, "obciazenie": [], "bol": [], "zamiennik": False, "na_czerwona": False, "bloki": [
+                 {"typ": "krok", "rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "opis": "", "s": 900, "min_s": 600},
+                 {"typ": "petla", "rodzaj": "glowna", "nazwa": "Część główna", "opis": "", "serie": 4, "bloki": [
+                     {"typ": "krok", "nazwa": "Praca", "opis": "", "s": 240}, {"typ": "przerwa", "s": 120}]},
+                 {"typ": "krok", "rodzaj": "schlodzenie", "nazwa": "Schłodzenie", "opis": "", "s": 480, "min_s": 300}]}
+    else:
+        raise Blad("Wybierz dyscyplinę z listy.")
+    return _edytor_sesji(request, s, None, False)
+
+
+@app.get("/sesje/{sid}")
+def edytuj_sesje(request: Request, sid: str):
+    if sid not in KATALOG.sesje:
+        raise Blad("Nie ma takiej sesji.")
+    with baza.polaczenie() as db:
+        wlasna = any(s["id"] == sid for s in serwis.wlasne_sesje(db))
+    return _edytor_sesji(request, KATALOG.sesje[sid], sid, wlasna)
+
+
+@app.post("/sesje")
+@app.post("/sesje/{sid}")
+def zapisz_sesje(sid: str | None = None, d=Depends(dane_json)):
+    with baza.polaczenie() as db:
+        serwis.zapisz_sesje(db, KATALOG, sid, d, teraz().date())
+    odswiez_katalog()
+    return {"adres": "/sesje"}
+
+
+@app.post("/sesje/{sid}/usun")
+def usun_sesje(sid: str):
+    with baza.polaczenie() as db:
+        serwis.usun_sesje(db, KATALOG, sid, teraz().date())
+    odswiez_katalog()
+    return na("/sesje")
 
 
 # --- ustawienia ------------------------------------------------------------------------

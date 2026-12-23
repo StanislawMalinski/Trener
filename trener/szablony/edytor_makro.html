@@ -1,0 +1,15 @@
+{% extends "baza.html" %}
+{% from "_edytor.html" import obszar %}
+{% block tytul %}{{ makro.nazwa }}{% endblock %}
+{% block skrypty %}<script src="/static/edytor.js" defer></script>{% endblock %}
+{% block tresc %}
+<header class="naglowek"><p>{{ KATALOG.dyscypliny[makro.dyscyplina].nazwa }}</p><h1>Edytor makrocyklu</h1></header>
+<form data-meta class="meta-edytora">
+  <div class="rzad">
+    <label>Nazwa<input name="nazwa" required maxlength="80" value="{{ makro.nazwa }}"></label>
+    <label>Początek (poniedziałek tego tygodnia)<input type="date" name="start" required value="{{ makro.start }}"></label>
+    <label>Cel (opcjonalnie)<input name="cel" maxlength="200" value="{{ makro.cel }}"></label>
+  </div>
+</form>
+{{ obszar(dane, "/makro/%d/edytor" % makro.id, "/plan") }}
+{% endblock %}
