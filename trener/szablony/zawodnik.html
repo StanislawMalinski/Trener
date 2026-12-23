@@ -1,0 +1,52 @@
+{% extends "baza.html" %}
+{% block tytul %}Zawodnik{% endblock %}
+{% block tresc %}
+<header class="naglowek"><h1>Zawodnik</h1></header>
+<section>
+  <h2>Stan na dziś</h2>
+  {% if stan.strefa is not none %}<p><span class="kropka {{ STREFY[stan.strefa] }}"></span>Strefa {{ NAZWY[stan.strefa]|lower }}, gotowość {{ stan.gotowosc }} na 100</p>
+  {% else %}<p><a href="/poranek">Wypełnij poranny wpis</a>, żeby zobaczyć dzisiejszą formę.</p>{% endif %}
+  {% if stan.zmeczenie %}
+  <dl class="mierniki">
+    {% for nazwa, v in [("Całe ciało", stan.zmeczenie.wynik)] + dodatkowe %}
+    <div{% if v > prog %} class="wysokie"{% endif %}><dt>{{ nazwa }}</dt><dd><i style="width:{{ v }}%"></i></dd><dd>{{ v }}</dd></div>
+    {% endfor %}
+  </dl>
+  <p class="podpis">Zmęczenie: 50 to tyle obciążenia co zwykle, 100 to co najmniej o połowę więcej. Powyżej {{ prog }} ćwiczenia robią się lżejsze.</p>
+  {% else %}<p>Zmęczenie pojawi się, gdy historia treningów obejmie co najmniej {{ min_dni }} dni.</p>{% endif %}
+</section>
+<section>
+  <h2>Poziom</h2>
+  <form method="post" action="/zawodnik">
+    <p class="podpis">Wpisz tylko to, co się zmieniło. Puste pola zostawiają poprzedni wynik.</p>
+    {% for nazwa, lista in grupy %}
+    <fieldset><legend>{{ nazwa }}</legend>
+      {% for w in lista %}
+      <label>{{ w.nazwa }}{% if w.skala == "czas" %} (min:s){% elif w.jednostka %} ({{ w.jednostka }}){% endif %}
+        {% if w.skala == "stopnie" %}<select name="w_{{ w.id }}"><option value="">Bez zmian</option>{% for s in w.stopnie %}<option>{{ s }}</option>{% endfor %}</select>
+        {% else %}<input name="w_{{ w.id }}" autocomplete="off">{% endif %}
+        <small>{% if w.id in z.wartosci %}Teraz {{ napisz(w, z.wartosci[w.id]) }}, z dnia {{ z.daty[w.id]|krotka }}.{{ z.daty[w.id].year }}. {% endif %}{{ w.opis }}</small></label>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <label>Data wyników<input type="date" name="data" max="{{ dzis }}" required value="{{ dzis }}"></label>
+    <button>Zapisz wyniki</button>
+  </form>
+</section>
+{% if tabele %}
+<section>
+  <h2>Co jest dla Ciebie łatwe, a co trudne</h2>
+  {% for nazwa, wiersze in tabele %}
+  <h3>{{ nazwa }}</h3>
+  <div class="przewijana"><table class="poziomy">{% for n, zakres in wiersze %}<tr><th scope="row">{{ n }}</th><td>{{ zakres }}</td></tr>{% endfor %}</table></div>
+  {% endfor %}
+  <p class="podpis">Względem Twojego maksimum, w pełni wypoczęty i bez uwzględnienia czasu trwania ćwiczenia.</p>
+</section>
+{% endif %}
+{% if pomiary %}
+<details><summary>Wszystkie zapisane wyniki</summary>
+  <div class="przewijana"><table>{% for m in pomiary %}{% set w = KATALOG.wyznaczniki[m.wyznacznik] %}<tr><td>{{ m.data|krotka }}.{{ m.data.year }}</td><td>{{ w.nazwa }}</td><td>{{ napisz(w, m.wartosc) }}</td>
+    <td><form method="post" action="/zawodnik/usun"><input type="hidden" name="data" value="{{ m.data }}"><input type="hidden" name="wyznacznik" value="{{ m.wyznacznik }}"><button class="link" data-pewne="Kliknij, by usunąć">Usuń</button></form></td></tr>{% endfor %}</table></div>
+</details>
+{% endif %}
+{% endblock %}

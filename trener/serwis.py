@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 
-from . import bloki, silnik
+from . import bloki, intensywnosc, silnik, zawodnik
 from .bloki import Blad
 from .gotowosc import Ocena, PYTANIA
 from .katalog import CECHY, CZESCI_CIALA, MIEJSCA, TYPY
@@ -161,7 +161,7 @@ def zapisz_sesje(db, katalog, sesja_id, dane, dzis):
     s["na_czerwona"] = s["typ"] == "E" and bool(dane.get("na_czerwona"))
     for pole in ("obciazenie", "bol"):
         s[pole] = [m for m in CZESCI_CIALA if m in (dane.get(pole) or [])]
-    s["bloki"] = bloki.tresc(dane.get("bloki"))
+    s["bloki"] = bloki.tresc(dane.get("bloki"), katalog.cele(s["dyscyplina"]))
     if stara and (stara["typ"], stara["zamiennik"]) != (s["typ"], s["zamiennik"]) and (gdzie := _uzyta(db, sesja_id, dzis)):
         raise Blad(f"Nie można zmienić typu tej sesji, bo {gdzie}. Najpierw ją stamtąd usuń albo zapisz kopię.")
     sesja_id = sesja_id or f"u-{bloki.nowy_klucz()}"
@@ -241,6 +241,60 @@ def historia(db, od=None, malejaco=False):
                    ((od or date.min).isoformat(),))
     return [{**h, "data": date.fromisoformat(h["data"]), "koniec": datetime.fromisoformat(h["koniec"]),
              "obciazenie": json.loads(h["obciazenie"])} for h in r]
+
+
+# --- zawodnik i intensywność -----------------------------------------------------------
+
+def pomiary(db, katalog):
+    """Zapisane wyniki, od najnowszych; wyniki wyznaczników spoza katalogu są pomijane."""
+    r = db.execute("SELECT * FROM pomiar ORDER BY data DESC, wyznacznik")
+    return [{"data": date.fromisoformat(m["data"]), "wyznacznik": m["wyznacznik"], "wartosc": json.loads(m["wartosc"])}
+            for m in r if m["wyznacznik"] in katalog.wyznaczniki]
+
+
+def zapisz_pomiary(db, katalog, dzien, teksty):
+    """teksty: {wyznacznik: wpis z formularza}; puste pola nic nie zmieniają."""
+    for i, tekst in teksty.items():
+        if str(tekst).strip():
+            v = intensywnosc.odczytaj(katalog.wyznaczniki[i], tekst)
+            db.execute("INSERT OR REPLACE INTO pomiar VALUES (?, ?, ?)", (dzien.isoformat(), i, json.dumps(v)))
+
+
+def zaawansowanie(db, katalog, dzien):
+    return zawodnik.Zaawansowanie.z_pomiarow(pomiary(db, katalog), dzien)
+
+
+def stan(db, dzien):
+    p, wpisy = parametry(db), poranki(db)
+    ocena = Ocena(wpisy, p).dzien(dzien) if dzien in wpisy else None
+    return zawodnik.stan(dzien, ocena, wpisy.get(dzien), historia(db, zawodnik.okno_historii(dzien, p)), p)
+
+
+def dopisz_cele(db, katalog, dzien, wynik):
+    """Dopisuje do treningu dnia cele kroków dla obecnego poziomu i stanu („cel_dzis”) oraz ich korektę.
+
+    Liczone przy wyświetlaniu, więc nowy wynik testu działa od razu. Zwraca nazwy brakujących wyników.
+    """
+    z, s, p = zaawansowanie(db, katalog, dzien), stan(db, dzien), parametry(db)
+    brak = {}
+
+    def dopisz(lista, k):
+        """Zwraca skale, w których podane są cele."""
+        skale = set()
+        for b in lista:
+            b["cel_dzis"] = intensywnosc.cel(b.get("cel"), katalog.wyznaczniki, z, k)
+            if b["cel_dzis"]:
+                skale.add(katalog.wyznaczniki[b["cel"]["wg"]]["skala"])
+            brak.update(dict.fromkeys(intensywnosc.brakuje(b.get("cel"), katalog.wyznaczniki, z)))
+            skale |= dopisz(b.get("kroki") or b.get("bloki") or [], k)
+        return skale
+
+    for poz in wynik["pozycje"]:
+        sesja = katalog.sesje.get(poz["sesja"], {})
+        k = intensywnosc.korekta({"typ": poz["typ"], "cecha": poz["cecha"], "obciazenie": sesja.get("obciazenie", [])}, s, p)
+        opis = k.opis(dopisz(poz["bloki"], k))
+        poz["korekta"] = {"opis": opis, "powod": k.powod} if opis else None
+    return [katalog.wyznaczniki[i]["nazwa"] for i in brak]
 
 
 def uloz_trening(db, katalog, dzien, teraz, czas=None):

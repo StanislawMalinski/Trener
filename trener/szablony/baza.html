@@ -11,7 +11,7 @@
 </head>
 <body>
 <nav aria-label="Główna">
-  {% for adres, id, nazwa in [("/", "dzis", "Dziś"), ("/plan", "plan", "Plan"), ("/sesje", "sesje", "Sesje"), ("/historia", "historia", "Historia"), ("/ustawienia", "ustawienia", "Ustawienia")] %}
+  {% for adres, id, nazwa in [("/", "dzis", "Dziś"), ("/plan", "plan", "Plan"), ("/sesje", "sesje", "Sesje"), ("/zawodnik", "zawodnik", "Zawodnik"), ("/historia", "historia", "Historia"), ("/ustawienia", "ustawienia", "Ustawienia")] %}
   <a href="{{ adres }}"{% if strona == id or (id == "dzis" and strona == "poranek") or (id == "plan" and strona == "edytor_makro") or (id == "sesje" and strona == "edytor_sesji") %} aria-current="page"{% endif %}>{{ nazwa }}</a>
   {% endfor %}
 </nav>

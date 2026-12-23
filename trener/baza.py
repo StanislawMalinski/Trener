@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-WERSJA = 2
+WERSJA = 3
 SCHEMAT = """
 CREATE TABLE ustawienia (klucz TEXT PRIMARY KEY, wartosc REAL NOT NULL);
 CREATE TABLE makrocykl (
@@ -40,6 +40,9 @@ CREATE TABLE przypieta (data TEXT PRIMARY KEY, sesja TEXT NOT NULL);
 -- Sesje dodane lub zmienione w edytorze. To samo id co w pliku dyscypliny zastępuje sesję z pliku.
 CREATE TABLE sesja (id TEXT PRIMARY KEY, dane TEXT NOT NULL);
 """
+# Wyniki, które opisują zaawansowanie zawodnika. Zostają wszystkie, a liczy się najnowszy.
+POMIAR = """CREATE TABLE pomiar (
+    data TEXT NOT NULL, wyznacznik TEXT NOT NULL, wartosc TEXT NOT NULL, PRIMARY KEY (data, wyznacznik))"""
 
 
 def sciezka():
@@ -73,7 +76,6 @@ def _kopia(db, wersja):
 
 def _z_1_do_2(db):
     """Układ blokowy: dotychczasowe mezocykle stają się sekwencją bloków, z zachowanym postępem kolejek."""
-    db.execute("BEGIN")
     db.execute("ALTER TABLE makrocykl ADD COLUMN uklad TEXT NOT NULL DEFAULT '[]'")
     db.execute("ALTER TABLE mezocykl ADD COLUMN klucz TEXT NOT NULL DEFAULT ''")
     db.execute("CREATE TABLE sesja (id TEXT PRIMARY KEY, dane TEXT NOT NULL)")
@@ -83,16 +85,23 @@ def _z_1_do_2(db):
                   "bloki": [{"k": f"m{z['id']}s{i}", "typ": "sesja", "sesja": s} for i, s in enumerate(json.loads(z["kolejka"]))]}
                  for z in db.execute("SELECT * FROM mezocykl WHERE makro_id = ? ORDER BY kolejnosc, id", (makro,))]
         db.execute("UPDATE makrocykl SET uklad = ? WHERE id = ?", (json.dumps(uklad, ensure_ascii=False), makro))
-    db.execute("PRAGMA user_version = 2")
+
+
+def _z_2_do_3(db):
+    db.execute(POMIAR)
 
 
 def przygotuj(plik=None):
     with polaczenie(plik) as db:
         wersja = db.execute("PRAGMA user_version").fetchone()[0]
         if wersja == 0:
-            db.executescript(f"BEGIN; {SCHEMAT} PRAGMA user_version = {WERSJA}; COMMIT;")
-        elif wersja == 1:
-            _kopia(db, 1)
-            _z_1_do_2(db)
+            db.executescript(f"BEGIN; {SCHEMAT} {POMIAR}; PRAGMA user_version = {WERSJA}; COMMIT;")
+        elif wersja in (1, 2):
+            _kopia(db, wersja)
+            db.execute("BEGIN")
+            if wersja == 1:
+                _z_1_do_2(db)
+            _z_2_do_3(db)
+            db.execute(f"PRAGMA user_version = {WERSJA}")
         elif wersja != WERSJA:
             raise RuntimeError(f"Baza ma wersję {wersja}, a aplikacja obsługuje {WERSJA}")

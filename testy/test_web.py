@@ -88,3 +88,17 @@ def test_haslo_i_obce_formularze(k, monkeypatch):
     assert k.get("/").status_code == 401 and k.get("/", auth=("x", "zle")).status_code == 401
     assert k.get("/plan", auth=("x", "tajne")).status_code == 200
     assert k.get("/zdrowie").status_code == 200
+
+
+def test_poziom_zawodnika_daje_cele_na_dzis(k):
+    k.post("/makro", data=MAKRO)
+    r = k.post("/poranek", data=RANO)
+    assert "Uzupełnij dane o swoim poziomie" in r.text
+    r = k.post("/zawodnik", data={"data": "2026-12-23", "w_boulder": "7A", "w_masa": "70", "w_zwis": "20"})
+    assert "6C+ do 7A" in r.text and "Najcięższy zwis" in r.text
+    r = k.get("/")
+    assert '<span class="cel">+7 do +11 kg</span>' in r.text and "Uzupełnij dane" not in r.text
+    assert k.post("/zawodnik", data={"data": "2026-12-23", "w_boulder": "x"}).status_code == 400
+    assert k.post("/zawodnik", data={"data": "2026-12-24", "w_boulder": "7A"}).status_code == 400
+    r = k.post("/zawodnik/usun", data={"data": "2026-12-23", "wyznacznik": "boulder"})
+    assert "6C+ do 7A" not in r.text

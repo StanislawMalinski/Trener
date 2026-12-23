@@ -34,7 +34,7 @@ Wszystko jest w jednym pliku SQLite w wolumenie `dane`. Kopię pobierzesz na str
 curl -fsS -u trener:HASLO http://localhost:8000/kopia -o trener-$(date +%F).db
 ```
 
-Gdy nowa wersja zmienia schemat bazy, aplikacja sama aktualizuje dane przy starcie, a poprzedni stan zostawia obok w pliku `trener.db.wersja-1`.
+Gdy nowa wersja zmienia schemat bazy, aplikacja sama aktualizuje dane przy starcie, a poprzedni stan zostawia obok w pliku `trener.db.wersja-<numer>`.
 
 Aby kopię przywrócić, zatrzymaj aplikację i podmień plik `/dane/trener.db` w wolumenie.
 
@@ -43,6 +43,8 @@ Aby kopię przywrócić, zatrzymaj aplikację i podmień plik `/dane/trener.db` 
 | Plik | Co robi |
 | --- | --- |
 | `trener/gotowosc.py` | Strefa z HRV, wynik ankiety W, gotowość G |
+| `trener/zawodnik.py` | Zaawansowanie i Stan zawodnika, zmęczenie z historii |
+| `trener/intensywnosc.py` | Dzisiejsza intensywność ćwiczenia z poziomu i stanu |
 | `trener/silnik.py` | Wybór sesji i dopasowanie do czasu, bez dostępu do bazy |
 | `trener/parametry.py` | Wszystkie progi i wagi; do zmiany też na stronie Ustawienia |
 | `trener/dyscypliny/*.json` | Katalog sesji każdej dyscypliny |
@@ -51,8 +53,8 @@ Aby kopię przywrócić, zatrzymaj aplikację i podmień plik `/dane/trener.db` 
 | `trener/serwis.py` | Plan, kolejka sesji jakościowych, zapis historii |
 | `trener/web.py` | Strony |
 
-Reguły: [trening dnia](https://claude.ai/artifact/RtAeyxfQ2hLfSMayZps11D), [skala regeneracji](https://claude.ai/artifact/A8PM252zUVL3a17jkVjM4S).
+Intensywność: [docs/intensywnosc.md](docs/intensywnosc.md). Reguły: [trening dnia](https://claude.ai/artifact/RtAeyxfQ2hLfSMayZps11D), [skala regeneracji](https://claude.ai/artifact/A8PM252zUVL3a17jkVjM4S).
 
 ## Nowa dyscyplina
 
-Dodaj plik JSON obok `wspinaczka.json`, z własnym `id`, domyślną pulą i sesjami typu Q, E i R. Blok ma czas w `min` albo `s`, a pętla `serie` i `kroki`, które też mogą być pętlami. Plik o tym samym `id` w katalogu wskazanym przez `TRENER_DYSCYPLINY` zastępuje wbudowany. Nowe miejsce treningu dopisz w `MIEJSCA` (`katalog.py`), a jego dojazd jako `dojazd_<miejsce>` w `parametry.py`.
+Dodaj plik JSON obok `wspinaczka.json`, z własnym `id`, domyślną pulą i sesjami typu Q, E i R. Blok ma czas w `min` albo `s`, a pętla `serie` i `kroki`, które też mogą być pętlami. Wyniki opisujące poziom zawodnika wypisz w `wyznaczniki`, a krokom dodaj `cel` ([opis](docs/intensywnosc.md)). Plik o tym samym `id` w katalogu wskazanym przez `TRENER_DYSCYPLINY` zastępuje wbudowany. Nowe miejsce treningu dopisz w `MIEJSCA` (`katalog.py`), a jego dojazd jako `dojazd_<miejsce>` w `parametry.py`.

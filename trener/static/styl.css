@@ -105,6 +105,13 @@ table { border-collapse: collapse; width: 100%; } th { text-align: left; font-we
 .kroki { list-style: none; margin: .3rem 0 0; padding: 0 0 0 .75rem; border-left: 2px solid var(--linia); }
 .bloki .kroki li { display: block; padding: .1rem 0; } .bloki .kroki li::before { content: none; }
 .kroki .przerwa { color: var(--cichy); } .kroki .przerwa b { font-weight: 400; }
+.bloki .cel { color: var(--tekst); font-weight: 600; }
+
+/* zawodnik */
+.mierniki { margin: 0 0 .75rem; } .mierniki div { display: grid; grid-template-columns: 7rem 1fr 2.5rem; gap: .75rem; align-items: center; padding: .3rem 0; --kolor: var(--akcent); }
+.mierniki dd { margin: 0; text-align: right; font-weight: 600; } .mierniki dt + dd { background: var(--linia); border-radius: 4px; } .mierniki i { display: block; height: .6rem; border-radius: 4px; background: var(--kolor); }
+.mierniki .wysokie { --kolor: var(--zolta); }
+.poziomy { margin-bottom: 1.25rem; } .poziomy th { width: 9rem; font-weight: 400; }
 
 /* edytor blokowy */
 .petla { --kolor: var(--cichy); } .przerwa { --kolor: var(--droga); }

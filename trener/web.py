@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 
-from . import baza, bloki, katalog as kat, serwis
+from . import baza, bloki, gotowosc, intensywnosc, katalog as kat, serwis
 from .bloki import Blad
 from .gotowosc import PYTANIA
 from .parametry import DEFINICJE
@@ -172,7 +172,8 @@ def dzis(request: Request):
         hist = [h for h in serwis.historia(db, d) if h["data"] == d]
         wynik = serwis.trening(db, d)
         zrobione = {h["sesja"] for h in hist}
-        return strona(request, "dzis", ocena=ocena, wynik=wynik, hist=hist, zrobione=zrobione,
+        brak = serwis.dopisz_cele(db, KATALOG, d, wynik) if wynik else []
+        return strona(request, "dzis", ocena=ocena, wynik=wynik, hist=hist, zrobione=zrobione, brak=brak,
                       tydzien=serwis.tydzien(db, KATALOG, d), godzina=teraz().strftime("%H:%M"))
 
 
@@ -207,6 +208,39 @@ def przelicz(f=Depends(formularz)):
     with baza.polaczenie() as db:
         serwis.uloz_trening(db, KATALOG, teraz().date(), teraz(), liczba(f, "czas", "Dostępny czas"))
     return na("/")
+
+
+# --- zawodnik --------------------------------------------------------------------------
+
+@app.get("/zawodnik")
+def zawodnik(request: Request):
+    d = teraz().date()
+    with baza.polaczenie() as db:
+        z, stan, pomiary = serwis.zaawansowanie(db, KATALOG, d), serwis.stan(db, d), serwis.pomiary(db, KATALOG)
+        p = serwis.parametry(db)
+    grupy = [("Wspólne", [w for w in KATALOG.wyznaczniki.values() if not w["dyscyplina"]])]
+    grupy += [(x["nazwa"], [KATALOG.wyznaczniki[w["id"]] for w in x["wyznaczniki"]]) for x in KATALOG.dyscypliny.values()]
+    tabele = [(w["nazwa"], t) for w in KATALOG.wyznaczniki.values() if w["dyscyplina"] and (t := intensywnosc.poziomy(w, z))]
+    return strona(request, "zawodnik", stan=stan, z=z, grupy=[g for g in grupy if g[1]], tabele=tabele, pomiary=pomiary,
+                  dodatkowe=[(kat.CZESCI_CIALA.get(c, c), x.wynik) for c, x in stan.partie.items()],
+                  min_dni=p["zm_min_dni"], prog=p["int_zm_prog"], napisz=intensywnosc.napisz, STREFY=gotowosc.STREFY, NAZWY=gotowosc.NAZWY)
+
+
+@app.post("/zawodnik")
+def zapisz_zawodnika(f=Depends(formularz)):
+    dzien = data(f.get("data"))
+    if dzien > teraz().date():
+        raise Blad("Nie można zapisać wyniku z przyszłości.")
+    with baza.polaczenie() as db:
+        serwis.zapisz_pomiary(db, KATALOG, dzien, {i: f.get(f"w_{i}", "") for i in KATALOG.wyznaczniki})
+    return na("/zawodnik")
+
+
+@app.post("/zawodnik/usun")
+def usun_pomiar(f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        db.execute("DELETE FROM pomiar WHERE data = ? AND wyznacznik = ?", (data(f.get("data")).isoformat(), str(f.get("wyznacznik"))))
+    return na("/zawodnik")
 
 
 # --- historia --------------------------------------------------------------------------
@@ -322,7 +356,10 @@ def sesje(request: Request):
 
 def _edytor_sesji(request, s, sesja_id, wlasna):
     return strona(request, "edytor_sesji", s=s, sesja_id=sesja_id, wlasna=wlasna, wbudowana=sesja_id in KATALOG.wbudowane,
-                  MIEJSCA=kat.MIEJSCA, dane={"tryb": "sesja", "bloki": s["bloki"], "rodzaje": bloki.RODZAJE})
+                  MIEJSCA=kat.MIEJSCA, dane={"tryb": "sesja", "bloki": s["bloki"], "rodzaje": bloki.RODZAJE,
+                                             "wyznaczniki": [{"id": i, "nazwa": KATALOG.wyznaczniki[i]["nazwa"], "zakres": zakres,
+                                                              "stopnie": KATALOG.wyznaczniki[i]["skala"] == "stopnie"}
+                                                             for i, zakres in KATALOG.cele(s["dyscyplina"]).items()]})
 
 
 @app.get("/sesje/nowa")
