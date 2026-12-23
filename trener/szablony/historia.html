@@ -27,7 +27,7 @@
   {% if oceny %}
   <div class="przewijana"><table>
     <thead><tr><th>Dzień</th><th>rMSSD</th><th>z</th><th>Ankieta</th><th>Gotowość</th><th>Strefa</th></tr></thead>
-    <tbody>{% for d, x, o in oceny %}<tr><td><a href="/poranek?d={{ d }}">{{ d|krotka }}</a></td><td>{{ x.rmssd|round(1)|liczba if x.rmssd else "brak" }}</td><td>{{ o.z|round(1)|liczba if o.z is not none else "" }}</td><td>{{ o.W }}</td><td>{{ o.G }}</td><td><span class="kropka {{ o.kod }}"></span>{{ o.nazwa }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for d, x, o in oceny %}<tr><td><a href="/poranek?d={{ d }}">{{ d|krotka }}</a></td><td>{{ x.rmssd|round(1)|liczba if x.rmssd else "brak" }}</td><td>{{ o.z|round(1)|liczba if o.z is not none else "" }}</td><td>{{ o.W }}</td><td>{{ o.G }}</td><td class="calosc"><span class="kropka {{ o.kod }}"></span>{{ o.nazwa }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<p class="pusto">Poranne wpisy pojawią się tutaj.</p>{% endif %}
 </section>

@@ -96,6 +96,7 @@ small { display: block; color: var(--cichy); }
 .mezo li::before { content: ""; background: var(--kolor); border-radius: 2px; grid-row: 1 / 3; }
 .mezo div > span:not(.znak) { display: block; color: var(--cichy); }
 .akcje { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; margin: 0; } .mezo .akcje { grid-column: 2; }
+.calosc { white-space: nowrap; }
 .przewijana { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; } th { text-align: left; font-weight: 600; color: var(--cichy); font-size: .9rem; } th, td { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--linia); vertical-align: top; }
 @media (prefers-reduced-motion: no-preference) { button, .skala span { transition: background-color .12s; } }

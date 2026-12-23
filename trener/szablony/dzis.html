@@ -20,7 +20,7 @@
 {% set do_zrobienia = wynik.pozycje|rejectattr("sesja", "in", zrobione)|list %}
 {% for p in do_zrobienia %}
 <article class="sesja">
-  <p class="gdzie">{{ KATALOG.dyscypliny[p.dyscyplina].nazwa }}{% if p.cecha and p.typ == "Q" %}, {{ CECHY[p.cecha]|lower }}{% endif %}. {{ p.miejsce_nazwa }}</p>
+  <p class="gdzie">{{ KATALOG.dyscypliny[p.dyscyplina].nazwa }}{% if p.cecha and p.typ == "Q" %}, {{ CECHY[p.cecha]|lower }}{% endif %}{% if p.miejsce_nazwa != KATALOG.dyscypliny[p.dyscyplina].nazwa %}. {{ p.miejsce_nazwa }}{% endif %}</p>
   <h2>{{ p.nazwa }}</h2>
   <p class="meta"><span class="znak">{{ p.etykieta }}</span> {{ p.min|godziny }} na miejscu, planowane RPE {{ p.rpe }}</p>
   <div class="pasek" aria-hidden="true">
@@ -30,7 +30,7 @@
   </div>
   <ol class="bloki">
     {% if p.dojazd %}<li class="droga"><b>{{ p.dojazd }} min</b><div>Dojazd</div></li>{% endif %}
-    {% for b in p.bloki %}<li class="{{ b.rodzaj }}"><b>{{ b.min|liczba }} min</b><div><strong>{{ b.nazwa }}{% if b.serie %}, {{ b.serie }} ×{% endif %}</strong><span>{{ b.opis }}</span></div></li>{% endfor %}
+    {% for b in p.bloki %}<li class="{{ b.rodzaj }}"><b>{{ b.min|liczba }} min</b><div><strong>{% if b.serie %}{{ b.serie }} × {% endif %}{{ b.nazwa }}</strong><span>{{ b.opis }}</span></div></li>{% endfor %}
     {% if p.powrot %}<li class="droga"><b>{{ p.powrot }} min</b><div>Powrót</div></li>{% endif %}
   </ol>
   {% if p.stop %}<p class="stop">{{ p.stop }}</p>{% endif %}

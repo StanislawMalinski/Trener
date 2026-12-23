@@ -10,6 +10,6 @@
 {% endmacro %}
 {% macro sesje(typy="QER") %}
 {% for d in KATALOG.dyscypliny.values() %}<optgroup label="{{ d.nazwa }}">
-{% for s in KATALOG.sesje.values() if s.dyscyplina == d.id and s.typ in typy %}<option value="{{ s.id }}">{{ s.nazwa }} ({{ s.typ }})</option>{% endfor %}
+{% for s in KATALOG.sesje.values() if s.dyscyplina == d.id and s.typ in typy %}<option value="{{ s.id }}">{{ s.nazwa }} ({{ TYPY[s.typ] }})</option>{% endfor %}
 </optgroup>{% endfor %}
 {% endmacro %}
