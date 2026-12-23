@@ -1,0 +1,17 @@
+{# Obszar edytora blokowego; zachowanie w static/edytor.js #}
+{% macro obszar(dane, adres, powrot) %}
+<div class="edytor" data-edytor data-adres="{{ adres }}">
+  <script type="application/json" data-dane>{{ dane|tojson }}</script>
+  <div class="podglad"><div class="os-czasu" aria-hidden="true"></div><p class="podpis" data-suma></p></div>
+  <aside class="paleta" aria-label="Paleta bloków"></aside>
+  <div class="plansza"></div>
+  <div class="pasek-zapisu">
+    <button type="button" class="drugi" data-cofnij disabled>Cofnij</button>
+    <button type="button" class="drugi" data-ponow disabled>Ponów</button>
+    <p role="status" data-komunikat></p>
+    <a href="{{ powrot }}">Anuluj</a>
+    <button type="button" data-zapisz>Zapisz</button>
+  </div>
+</div>
+<noscript><p class="uwaga">Edytor blokowy wymaga włączonego JavaScriptu.</p></noscript>
+{% endmacro %}

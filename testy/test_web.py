@@ -20,9 +20,11 @@ def k(tmp_path, monkeypatch):
 
 def test_caly_dzien(k):
     assert "Poranny wpis" in k.get("/").text
-    assert "Siła" in k.post("/makro", data=MAKRO).text
+    assert "Edytor makrocyklu" in k.post("/makro", data=MAKRO).text
+    assert "Akcent: siła" in k.get("/plan").text
     r = k.post("/poranek", data=RANO)
     assert "Strefa zielona" in r.text and "Max hangs i boulder na limicie" in r.text
+    assert "<b>10 s</b> Zwis blisko maksimum" in r.text and "4:50 min" in r.text
     r = k.post("/wykonanie", data={"sesja": "w-sila-hangs", "data": "2026-12-23", "skad": "dzis", "koniec": "18:30",
                                    "minuty": "118", "rpe": "8", "wykonanie": "plan", "notatka": "<b>ok</b>"})
     assert "Na dziś wystarczy" in r.text and "Boulder siłowy na stromym" in r.text
@@ -31,16 +33,39 @@ def test_caly_dzien(k):
     assert k.get("/kopia").content.startswith(b"SQLite format 3")
 
 
-def test_edycja_planu(k):
+def test_edytor_makrocyklu(k):
     k.post("/makro", data=MAKRO)
-    assert "Kolejka sesji" in k.get("/makro/1/mezo/1").text
-    r = k.post("/makro/1/mezo/1", data={"cecha": "moc", "tygodnie": "2", "nazwa": "Moc krótka", "q": "2", "e": "1", "r": "0"})
-    assert "Moc krótka" in r.text
-    k.post("/mezo/1/przesun", data={"kierunek": "nizej"})
-    k.post("/mezo/2/usun")
+    assert "data-edytor" in k.get("/makro/1/edytor").text
+    mezo = {"typ": "mezo", "k": "a", "nazwa": "Moc krótka", "cecha": "moc", "tygodnie": 2, "q": 2, "e": 1, "r": 0, "bloki": []}
+    dane = {"nazwa": "Wiosna", "start": "2026-12-23", "cel": "", "bloki": [{"typ": "petla", "k": "p", "serie": 3, "bloki": [mezo]}]}
+    assert k.post("/makro/1/edytor", json=dane).json() == {"adres": "/plan"}
+    assert k.get("/plan").text.count("<strong>Moc krótka</strong>") == 3
+    r = k.post("/makro/1/edytor", json={**dane, "bloki": [{**mezo, "tygodnie": 0}]})
+    assert r.status_code == 400 and r.json()["klucz"] == "a" and "Tygodnie" in r.json()["blad"]
+    r = k.post("/makro/1/edytor", content="[", headers={"content-type": "application/json"})
+    assert r.status_code == 400 and r.json()["blad"]
+    assert k.post("/makro/1/edytor", json=dane, headers={"origin": "https://zla.example"}).status_code == 403
     r = k.post("/przypnij", data={"data": "2026-12-26", "sesja": "w-wyt-drogi"})
     assert "Drogi ciągłe z liną" in r.text
     assert k.post("/makro/1/usun").status_code == 200
+
+
+def test_edytor_sesji_zmienia_trening_dnia(k):
+    k.post("/makro", data=MAKRO)
+    sesja = {"nazwa": "Moje zwisy", "typ": "Q", "cecha": "sila", "miejsce": "boulderownia", "rpe": 8, "obciazenie": ["palce"], "bol": ["palce"],
+             "bloki": [{"typ": "petla", "rodzaj": "glowna", "nazwa": "Zwisy", "serie": 3, "bloki": [
+                 {"typ": "petla", "serie": 6, "bloki": [{"typ": "krok", "nazwa": "Zwis <7 s>", "s": 7}, {"typ": "przerwa", "s": 3}]},
+                 {"typ": "przerwa", "s": 180}]}]}
+    assert k.post("/sesje/w-sila-hangs", json=sesja).status_code == 200
+    r = k.post("/poranek", data=RANO).text
+    assert "Moje zwisy" in r and "Powtórz 6 ×" in r and "Zwis &lt;7 s&gt;" in r
+    assert "Zmieniona" in k.get("/sesje").text and "data-edytor" in k.get("/sesje/w-sila-hangs").text
+    assert "Moje zwisy" not in k.post("/sesje/w-sila-hangs/usun").text
+    assert k.post("/sesje", json={**sesja, "dyscyplina": "wspinaczka"}).status_code == 200
+    assert "Własna" in k.get("/sesje").text
+    assert k.post("/sesje", json={**sesja, "dyscyplina": "wspinaczka", "bloki": []}).status_code == 400
+    assert k.get("/sesje/nowa?dyscyplina=ergometr").status_code == 200 and k.get("/sesje/nowa?z=w-sila-hangs").status_code == 200
+    assert k.get("/sesje/nie-ma").status_code == 400
 
 
 @pytest.mark.parametrize("zmiana", [{"rmssd": "abc"}, {"rmssd": "nan"}, {"czas": ""}, {"czas": "-5"}, {"sen": "9"}, {"sen": ""}, {"data": "jutro"}, {"data": "2026-12-24"}])

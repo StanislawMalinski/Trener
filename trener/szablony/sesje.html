@@ -1,0 +1,18 @@
+{% extends "baza.html" %}
+{% block tytul %}Sesje{% endblock %}
+{% block tresc %}
+<header class="naglowek"><h1>Sesje</h1></header>
+<p>Każda sesja to sekwencja bloków. Zmiany wejdą do treningu przy następnym układaniu.</p>
+{% for d in KATALOG.dyscypliny.values() %}
+<section>
+  <h2>{{ d.nazwa }}</h2>
+  {% for t, n in [("Q", "Jakościowe"), ("Z", "Krótkie zamienniki jakościowych"), ("E", "Łatwe"), ("R", "Regeneracyjne")] %}
+  {% set lista = KATALOG.lista(d.id, "Q" if t == "Z" else t, zamiennik=t == "Z") %}
+  {% if lista %}<h3>{{ n }}</h3>
+  <ul class="lista">{% for s in lista %}<li><span><a href="/sesje/{{ s.id }}">{{ s.nazwa }}</a>{% if s.id in wlasne %} <span class="znak">{{ "Zmieniona" if s.id in KATALOG.wbudowane else "Własna" }}</span>{% endif %}</span>
+    <span>{% if s.cecha %}{{ CECHY[s.cecha] }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+  {% endfor %}
+  <p><a class="przycisk drugi" href="/sesje/nowa?dyscyplina={{ d.id }}">Nowa sesja</a></p>
+</section>
+{% endfor %}
+{% endblock %}

@@ -1,10 +1,12 @@
 """Operacje aplikacji: łączy bazę z oceną gotowości i silnikiem."""
 import json
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 
-from . import silnik
+from . import bloki, silnik
+from .bloki import Blad
 from .gotowosc import Ocena, PYTANIA
-from .katalog import CECHY, CZESCI_CIALA
+from .katalog import CECHY, CZESCI_CIALA, MIEJSCA, TYPY
 from .parametry import DEFINICJE, DOMYSLNE
 
 SZABLONY = {
@@ -15,10 +17,6 @@ SZABLONY = {
                [("sila", 3), ("moc", 2), ("wytrzymalosc_silowa", 3)]),
 }
 WYKONANIE = {"plan": "Zgodnie z planem", "zmiana": "Ze zmianami", "przerwany": "Przerwany"}
-
-
-class Blad(ValueError):
-    """Błąd danych od użytkownika, z komunikatem do pokazania."""
 
 
 def poniedzialek(d):
@@ -61,7 +59,7 @@ def plany(db):
     """Makrocykle z mezocyklami i wyliczonymi datami."""
     wynik = []
     for m in db.execute("SELECT * FROM makrocykl ORDER BY start, id"):
-        m = {**m, "start": date.fromisoformat(m["start"]), "mezo": []}
+        m = {**m, "start": date.fromisoformat(m["start"]), "uklad": json.loads(m["uklad"]), "mezo": []}
         kursor = m["start"]
         for z in db.execute("SELECT * FROM mezocykl WHERE makro_id = ? ORDER BY kolejnosc, id", (m["id"],)):
             z = {**z, "kolejka": json.loads(z["kolejka"]), "start": kursor, "dyscyplina": m["dyscyplina"]}
@@ -90,53 +88,95 @@ def _bez_nakladania(db):
 def dodaj_makro(db, katalog, dyscyplina, nazwa, start, cel="", szablon="pusty"):
     if dyscyplina not in katalog.dyscypliny or szablon not in SZABLONY:
         raise Blad("Wybierz dyscyplinę i szablon z listy.")
-    if not nazwa.strip():
-        raise Blad("Podaj nazwę makrocyklu.")
-    mid = db.execute("INSERT INTO makrocykl (dyscyplina, nazwa, start, cel) VALUES (?, ?, ?, ?)",
-                     (dyscyplina, nazwa.strip(), poniedzialek(start).isoformat(), cel.strip())).lastrowid
     pula = katalog.dyscypliny[dyscyplina]["domyslnie"]
-    for cecha, tygodnie in SZABLONY[szablon][1]:
-        zapisz_mezo(db, katalog, mid, None, CECHY[cecha], cecha, tygodnie, pula["q"], pula["e"], pula["r"], [])
-    _bez_nakladania(db)
+    uklad = [{"typ": "mezo", "cecha": cecha, "tygodnie": tygodnie, **pula} for cecha, tygodnie in SZABLONY[szablon][1]]
+    mid = db.execute("INSERT INTO makrocykl (dyscyplina, nazwa, start) VALUES (?, '', ?)",
+                     (dyscyplina, start.isoformat())).lastrowid
+    zapisz_makro(db, katalog, mid, nazwa, start, cel, uklad)
     return mid
 
 
-def zapisz_mezo(db, katalog, makro_id, mezo_id, nazwa, cecha, tygodnie, q, e, r, kolejka):
+def zapisz_makro(db, katalog, makro_id, nazwa, start, cel, uklad):
+    """Zapisuje układ blokowy i rozwija go na mezocykle. Mezocykl z tym samym kluczem zachowuje postęp kolejki."""
     makro = db.execute("SELECT dyscyplina FROM makrocykl WHERE id = ?", (makro_id,)).fetchone()
-    if not makro:
+    if not makro or makro["dyscyplina"] not in katalog.dyscypliny:
         raise Blad("Nie ma takiego makrocyklu.")
-    if cecha not in CECHY:
-        raise Blad("Wybierz akcent mezocyklu z listy.")
-    if not 1 <= tygodnie <= 26:
-        raise Blad("Mezocykl może trwać od 1 do 26 tygodni.")
-    if not all(0 <= x <= 14 for x in (q, e, r)):
-        raise Blad("Liczba sesji w tygodniu musi być od 0 do 14.")
-    dostepne = katalog.lista(makro["dyscyplina"], "Q")
-    wybrane = [s["id"] for s in dostepne if s["id"] in kolejka] or [s["id"] for s in dostepne if s["cecha"] == cecha]
-    if not wybrane:
-        raise Blad("Katalog tej dyscypliny nie ma sesji jakościowych z tym akcentem.")
-    dane = (nazwa.strip() or CECHY[cecha], cecha, tygodnie, q, e, r, json.dumps(wybrane))
-    if mezo_id:
-        db.execute("UPDATE mezocykl SET nazwa=?, cecha=?, tygodnie=?, q=?, e=?, r=?, kolejka=? WHERE id=? AND makro_id=?",
-                   (*dane, mezo_id, makro_id))
-        db.execute("DELETE FROM czeka WHERE mezo_id = ?", (mezo_id,))
-    else:
-        nr = db.execute("SELECT COALESCE(MAX(kolejnosc), 0) + 1 FROM mezocykl WHERE makro_id = ?", (makro_id,)).fetchone()[0]
-        db.execute("INSERT INTO mezocykl (nazwa, cecha, tygodnie, q, e, r, kolejka, makro_id, kolejnosc) "
-                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (*dane, makro_id, nr))
+    nazwa, cel = str(nazwa).strip()[:80], str(cel).strip()[:200]
+    if not nazwa:
+        raise Blad("Podaj nazwę makrocyklu.")
+    uklad = bloki.uklad(uklad, CECHY, {s["id"]: s for s in katalog.lista(makro["dyscyplina"], "Q")})
+    db.execute("UPDATE makrocykl SET nazwa = ?, start = ?, cel = ?, uklad = ? WHERE id = ?",
+               (nazwa, poniedzialek(start).isoformat(), cel, json.dumps(uklad, ensure_ascii=False), makro_id))
+    stare = {r["klucz"]: r for r in db.execute("SELECT id, klucz, kolejka FROM mezocykl WHERE makro_id = ?", (makro_id,))}
+    wystapienia = Counter()
+    for nr, z in enumerate(bloki.rozwin(uklad)):
+        klucz = f"{z['k']}#{wystapienia[z['k']]}"
+        wystapienia[z["k"]] += 1
+        kolejka = json.dumps([s["sesja"] for s in bloki.rozwin(z["bloki"])])
+        dane = (nr, *(z[p] for p in ("nazwa", "cecha", "tygodnie", "q", "e", "r")), kolejka)
+        if stary := stare.pop(klucz, None):
+            db.execute("UPDATE mezocykl SET kolejnosc=?, nazwa=?, cecha=?, tygodnie=?, q=?, e=?, r=?, kolejka=? WHERE id=?",
+                       (*dane, stary["id"]))
+            if stary["kolejka"] != kolejka:
+                db.execute("DELETE FROM czeka WHERE mezo_id = ?", (stary["id"],))
+        else:
+            db.execute("INSERT INTO mezocykl (kolejnosc, nazwa, cecha, tygodnie, q, e, r, kolejka, makro_id, klucz) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*dane, makro_id, klucz))
+    db.executemany("DELETE FROM mezocykl WHERE id = ?", [(r["id"],) for r in stare.values()])
     _bez_nakladania(db)
 
 
-def przesun_mezo(db, mezo_id, kierunek):
-    z = db.execute("SELECT * FROM mezocykl WHERE id = ?", (mezo_id,)).fetchone()
-    if not z:
-        return
-    znak, porz = ("<", "DESC") if kierunek == "wyzej" else (">", "ASC")
-    s = db.execute(f"SELECT * FROM mezocykl WHERE makro_id = ? AND kolejnosc {znak} ? ORDER BY kolejnosc {porz} LIMIT 1",
-                   (z["makro_id"], z["kolejnosc"])).fetchone()
-    if s:
-        db.execute("UPDATE mezocykl SET kolejnosc = ? WHERE id = ?", (s["kolejnosc"], z["id"]))
-        db.execute("UPDATE mezocykl SET kolejnosc = ? WHERE id = ?", (z["kolejnosc"], s["id"]))
+# --- własne sesje ----------------------------------------------------------------------
+
+def wlasne_sesje(db):
+    return [{**json.loads(r["dane"]), "id": r["id"]} for r in db.execute("SELECT * FROM sesja ORDER BY rowid")]
+
+
+def _uzyta(db, sesja_id, dzis):
+    if db.execute("SELECT 1 FROM przypieta WHERE sesja = ? AND data >= ?", (sesja_id, dzis.isoformat())).fetchone():
+        return "jest przypięta do dnia"
+    for m in plany(db):
+        if any(sesja_id in z["kolejka"] for z in m["mezo"]):
+            return f"jest w kolejce makrocyklu „{m['nazwa']}”"
+    return None
+
+
+def zapisz_sesje(db, katalog, sesja_id, dane, dzis):
+    """Nowa sesja (sesja_id None) albo zmiana istniejącej, także wbudowanej. Zwraca id."""
+    stara = katalog.sesje.get(sesja_id)
+    if sesja_id and not stara:
+        raise Blad("Nie ma takiej sesji.")
+    if not isinstance(dane, dict):
+        raise Blad("Dane sesji są uszkodzone. Odśwież stronę i spróbuj ponownie.")
+    s = {"nazwa": bloki.tekst(dane, "nazwa", 80), "dyscyplina": stara["dyscyplina"] if stara else dane.get("dyscyplina"),
+         "typ": dane.get("typ"), "cecha": dane.get("cecha") or None, "miejsce": dane.get("miejsce"),
+         "rpe": bloki.liczba(dane, "rpe", "Planowane RPE", 1, 10)}
+    if not s["nazwa"]:
+        raise Blad("Podaj nazwę sesji.")
+    if s["dyscyplina"] not in katalog.dyscypliny or s["typ"] not in TYPY or s["miejsce"] not in MIEJSCA:
+        raise Blad("Wybierz dyscyplinę, typ i miejsce z listy.")
+    if s["cecha"] not in (None, *CECHY) or (s["typ"] == "Q" and not s["cecha"]):
+        raise Blad("Sesja jakościowa potrzebuje akcentu: wytrzymałość, siła, moc albo wytrzymałość siłowa.")
+    s["zamiennik"] = s["typ"] == "Q" and bool(dane.get("zamiennik"))
+    s["na_czerwona"] = s["typ"] == "E" and bool(dane.get("na_czerwona"))
+    for pole in ("obciazenie", "bol"):
+        s[pole] = [m for m in CZESCI_CIALA if m in (dane.get(pole) or [])]
+    s["bloki"] = bloki.tresc(dane.get("bloki"))
+    if stara and (stara["typ"], stara["zamiennik"]) != (s["typ"], s["zamiennik"]) and (gdzie := _uzyta(db, sesja_id, dzis)):
+        raise Blad(f"Nie można zmienić typu tej sesji, bo {gdzie}. Najpierw ją stamtąd usuń albo zapisz kopię.")
+    sesja_id = sesja_id or f"u-{bloki.nowy_klucz()}"
+    db.execute("INSERT INTO sesja VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET dane = excluded.dane",
+               (sesja_id, json.dumps(s, ensure_ascii=False)))
+    return sesja_id
+
+
+def usun_sesje(db, katalog, sesja_id, dzis):
+    """Usuwa własną sesję albo przywraca wbudowaną do wersji z pliku."""
+    oryginal, obecna = katalog.wbudowane.get(sesja_id), katalog.sesje.get(sesja_id)
+    zmienia_typ = oryginal and obecna and (oryginal["typ"], oryginal["zamiennik"]) != (obecna["typ"], obecna["zamiennik"])
+    if (not oryginal or zmienia_typ) and (gdzie := _uzyta(db, sesja_id, dzis)):
+        raise Blad(f"Nie można usunąć tej sesji, bo {gdzie}. Najpierw ją stamtąd usuń.")
+    db.execute("DELETE FROM sesja WHERE id = ?", (sesja_id,))
 
 
 # --- kolejka sesji jakościowych --------------------------------------------------------

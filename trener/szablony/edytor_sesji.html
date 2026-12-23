@@ -1,0 +1,31 @@
+{% extends "baza.html" %}
+{% from "_edytor.html" import obszar %}
+{% block tytul %}{{ s.nazwa or "Nowa sesja" }}{% endblock %}
+{% block skrypty %}<script src="/static/edytor.js" defer></script>{% endblock %}
+{% block tresc %}
+<header class="naglowek"><p>{{ KATALOG.dyscypliny[s.dyscyplina].nazwa }}</p><h1>{{ "Edytor sesji" if sesja_id else "Nowa sesja" }}</h1></header>
+<form data-meta class="meta-edytora">
+  <input type="hidden" name="dyscyplina" value="{{ s.dyscyplina }}">
+  <div class="rzad">
+    <label>Nazwa<input name="nazwa" required maxlength="80" value="{{ s.nazwa }}"></label>
+    <label>Typ<select name="typ">{% for k, n in TYPY.items() %}<option value="{{ k }}"{% if s.typ == k %} selected{% endif %}>{{ n|capitalize }}</option>{% endfor %}</select></label>
+    <label>Akcent<select name="cecha"><option value="">Bez akcentu</option>{% for k, n in CECHY.items() %}<option value="{{ k }}"{% if s.cecha == k %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Miejsce<select name="miejsce">{% for k, n in MIEJSCA.items() %}<option value="{{ k }}"{% if s.miejsce == k %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Planowane RPE<input type="number" name="rpe" min="1" max="10" required value="{{ s.rpe }}"></label>
+  </div>
+  <details><summary>Obciążenie i zasady wyboru</summary>
+    {% for pole, opis in [("obciazenie", "Obciąża (pilnuje przerw między sesjami jakościowymi)"), ("bol", "Nie rób, gdy boli")] %}
+    <fieldset><legend>{{ opis }}</legend><div class="ptaki">{% for m, n in CIALO.items() %}<label class="ptak"><input type="checkbox" name="{{ pole }}" value="{{ m }}"{% if m in s[pole] %} checked{% endif %}> {{ n }}</label>{% endfor %}</div></fieldset>
+    {% endfor %}
+    <label class="ptak"><input type="checkbox" name="zamiennik" value="1"{% if s.zamiennik %} checked{% endif %}> Krótki zamiennik jakościowej: wchodzi tylko wtedy, gdy brakuje czasu</label>
+    <label class="ptak"><input type="checkbox" name="na_czerwona" value="1"{% if s.na_czerwona %} checked{% endif %}> Łatwa sesja preferowana w czerwonej strefie</label>
+  </details>
+</form>
+{{ obszar(dane, "/sesje" ~ ("/" ~ sesja_id if sesja_id else ""), "/sesje") }}
+{% if sesja_id %}
+<div class="akcje">
+  <a href="/sesje/nowa?z={{ sesja_id|urlencode }}">Utwórz kopię tej sesji</a>
+  {% if wlasna %}<form method="post" action="/sesje/{{ sesja_id }}/usun"><button class="link" data-pewne="{{ 'Kliknij, by przywrócić' if wbudowana else 'Kliknij, by usunąć' }}">{{ "Przywróć wersję wbudowaną" if wbudowana else "Usuń sesję" }}</button></form>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

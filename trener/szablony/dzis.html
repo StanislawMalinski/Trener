@@ -1,5 +1,7 @@
 {% extends "baza.html" %}
 {% import "_wykonanie.html" as w with context %}
+{% macro kroki(lista) %}<ul class="kroki">{% for x in lista %}
+<li{% if x.typ == "przerwa" %} class="przerwa"{% endif %}>{% if x.typ == "petla" %}Powtórz {{ x.serie }} ×{{ kroki(x.bloki) }}{% else %}<b>{{ x.s|czas_s }}</b> {{ x.nazwa or "Przerwa" }}{% if x.opis %}. {{ x.opis }}{% endif %}{% endif %}</li>{% endfor %}</ul>{% endmacro %}
 {% block tytul %}Dziś{% endblock %}
 {% block tresc %}
 <header class="gotowosc {{ ocena.kod }}">
@@ -30,7 +32,7 @@
   </div>
   <ol class="bloki">
     {% if p.dojazd %}<li class="droga"><b>{{ p.dojazd }} min</b><div>Dojazd</div></li>{% endif %}
-    {% for b in p.bloki %}<li class="{{ b.rodzaj }}"><b>{{ b.min|liczba }} min</b><div><strong>{% if b.serie %}{{ b.serie }} × {% endif %}{{ b.nazwa }}</strong><span>{{ b.opis }}</span></div></li>{% endfor %}
+    {% for b in p.bloki %}<li class="{{ b.rodzaj }}"><b>{{ (b.min * 60)|czas_s }}</b><div><strong>{% if b.serie %}{{ b.serie }} × {% endif %}{{ b.nazwa }}</strong>{% if b.opis %}<span>{{ b.opis }}</span>{% endif %}{% if b.kroki %}{{ kroki(b.kroki) }}{% endif %}</div></li>{% endfor %}
     {% if p.powrot %}<li class="droga"><b>{{ p.powrot }} min</b><div>Powrót</div></li>{% endif %}
   </ol>
   {% if p.stop %}<p class="stop">{{ p.stop }}</p>{% endif %}

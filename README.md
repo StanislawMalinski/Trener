@@ -2,6 +2,13 @@
 
 Aplikacja dla jednej osoby, do postawienia na własnym serwerze. Trzyma plan z makrocykli i mezocykli, a co rano układa trening na podstawie HRV, krótkiej ankiety i dostępnego czasu. Obsługuje wspinaczkę i ergometr wioślarski.
 
+Plan i sesje układa się z bloków, które można przeciągać, powielać i zagnieżdżać w pętlach:
+
+- **Plan → Edytuj bloki**: mezocykle w sekwencji i pętlach, a w każdym mezocyklu kolejka sesji jakościowych.
+- **Sesje**: treść sesji z kroków, przerw i pętli. Sesję wbudowaną można zmienić i później przywrócić.
+
+Gdy brakuje czasu, silnik skraca pętle części głównej o całe serie, a krótkie kroki i przerwy zostawia bez zmian.
+
 ## Uruchomienie
 
 ```sh
@@ -27,7 +34,9 @@ Wszystko jest w jednym pliku SQLite w wolumenie `dane`. Kopię pobierzesz na str
 curl -fsS -u trener:HASLO http://localhost:8000/kopia -o trener-$(date +%F).db
 ```
 
-Aby ją przywrócić, zatrzymaj aplikację i podmień plik `/dane/trener.db` w wolumenie.
+Gdy nowa wersja zmienia schemat bazy, aplikacja sama aktualizuje dane przy starcie, a poprzedni stan zostawia obok w pliku `trener.db.wersja-1`.
+
+Aby kopię przywrócić, zatrzymaj aplikację i podmień plik `/dane/trener.db` w wolumenie.
 
 ## Jak to jest zbudowane
 
@@ -37,6 +46,8 @@ Aby ją przywrócić, zatrzymaj aplikację i podmień plik `/dane/trener.db` w w
 | `trener/silnik.py` | Wybór sesji i dopasowanie do czasu, bez dostępu do bazy |
 | `trener/parametry.py` | Wszystkie progi i wagi; do zmiany też na stronie Ustawienia |
 | `trener/dyscypliny/*.json` | Katalog sesji każdej dyscypliny |
+| `trener/bloki.py` | Bloki: sprawdzanie, pętle, format pliku |
+| `trener/static/edytor.js` | Edytor blokowy |
 | `trener/serwis.py` | Plan, kolejka sesji jakościowych, zapis historii |
 | `trener/web.py` | Strony |
 
@@ -44,4 +55,4 @@ Reguły: [trening dnia](https://claude.ai/artifact/RtAeyxfQ2hLfSMayZps11D), [ska
 
 ## Nowa dyscyplina
 
-Dodaj plik JSON obok `wspinaczka.json`, z własnym `id`, domyślną pulą i sesjami typu Q, E i R. Plik o tym samym `id` w katalogu wskazanym przez `TRENER_DYSCYPLINY` zastępuje wbudowany. Nowe miejsce treningu dopisz w `MIEJSCA` (`katalog.py`), a jego dojazd jako `dojazd_<miejsce>` w `parametry.py`.
+Dodaj plik JSON obok `wspinaczka.json`, z własnym `id`, domyślną pulą i sesjami typu Q, E i R. Blok ma czas w `min` albo `s`, a pętla `serie` i `kroki`, które też mogą być pętlami. Plik o tym samym `id` w katalogu wskazanym przez `TRENER_DYSCYPLINY` zastępuje wbudowany. Nowe miejsce treningu dopisz w `MIEJSCA` (`katalog.py`), a jego dojazd jako `dojazd_<miejsce>` w `parametry.py`.
