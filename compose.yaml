@@ -1,0 +1,14 @@
+services:
+  trener:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${TRENER_PORT:-8000}:8000"
+    environment:
+      TZ: ${TZ:-Europe/Warsaw}
+      TRENER_HASLO: ${TRENER_HASLO:?Ustaw TRENER_HASLO w pliku .env}
+    volumes:
+      - dane:/dane
+
+volumes:
+  dane:

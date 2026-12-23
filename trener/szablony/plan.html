@@ -1,0 +1,61 @@
+{% extends "baza.html" %}
+{% import "_wykonanie.html" as w with context %}
+{% block tytul %}Plan{% endblock %}
+{% block tresc %}
+<header class="naglowek"><h1>Plan</h1></header>
+{% for m in plany %}
+<section class="makro">
+  <p class="gdzie">{{ KATALOG.dyscypliny[m.dyscyplina].nazwa if m.dyscyplina in KATALOG.dyscypliny else m.dyscyplina }}. {{ m.start|krotka }}–{{ m.koniec|krotka }}.{{ m.koniec.year }}</p>
+  <h2>{{ m.nazwa }}</h2>
+  {% if m.cel %}<p>{{ m.cel }}</p>{% endif %}
+  {% if m.mezo %}
+  <div class="os" aria-hidden="true">{% for z in m.mezo %}<i class="{{ z.cecha }}{% if z.start <= dzis <= z.koniec %} teraz{% endif %}" style="flex-grow:{{ z.tygodnie }}"></i>{% endfor %}</div>
+  <ol class="mezo">
+    {% for z in m.mezo %}
+    <li class="{{ z.cecha }}{% if z.start <= dzis <= z.koniec %} teraz{% endif %}">
+      <div><strong>{{ z.nazwa }}</strong>{% if z.start <= dzis <= z.koniec %} <span class="znak">Teraz</span>{% endif %}
+        <span>{{ z.start|krotka }}–{{ z.koniec|krotka }}, {{ z.tygodnie }} tyg. Akcent: {{ CECHY[z.cecha]|lower }}.</span>
+        <span>W tygodniu: {{ z.q }} jakościowe, {{ z.e }} łatwe, {{ z.r }} regeneracyjne.</span></div>
+      <div class="akcje">
+        <a href="/makro/{{ m.id }}/mezo/{{ z.id }}">Edytuj</a>
+        {% if not loop.first %}<form method="post" action="/mezo/{{ z.id }}/przesun"><button class="link" name="kierunek" value="wyzej">Wcześniej</button></form>{% endif %}
+        {% if not loop.last %}<form method="post" action="/mezo/{{ z.id }}/przesun"><button class="link" name="kierunek" value="nizej">Później</button></form>{% endif %}
+        <form method="post" action="/mezo/{{ z.id }}/usun"><button class="link" data-pewne="Kliknij, by usunąć">Usuń</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="pusto">Ten makrocykl nie ma jeszcze mezocykli.</p>{% endif %}
+  <div class="akcje"><a class="przycisk drugi" href="/makro/{{ m.id }}/mezo">Dodaj mezocykl</a>
+  <form method="post" action="/makro/{{ m.id }}/usun"><button class="link" data-pewne="Kliknij, by usunąć cały makrocykl">Usuń makrocykl</button></form></div>
+</section>
+{% else %}
+<p class="pusto">Zacznij od makrocyklu dla jednej dyscypliny. Każda dyscyplina ma własne cykle.</p>
+{% endfor %}
+
+<section>
+  <details{% if not plany %} open{% endif %}>
+    <summary>Nowy makrocykl</summary>
+    <form method="post" action="/makro">
+      <label>Dyscyplina<select name="dyscyplina">{% for d in KATALOG.dyscypliny.values() %}<option value="{{ d.id }}">{{ d.nazwa }}</option>{% endfor %}</select></label>
+      <label>Nazwa<input name="nazwa" required maxlength="80" placeholder="np. Zima 2027"></label>
+      <label>Początek (od poniedziałku tego tygodnia)<input type="date" name="start" required value="{{ dzis }}"></label>
+      <label>Mezocykle na start<select name="szablon">{% for k, (n, _) in SZABLONY.items() %}<option value="{{ k }}"{% if k == "klasyczny" %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+      <label>Cel (opcjonalnie)<input name="cel" maxlength="200"></label>
+      <button>Utwórz makrocykl</button>
+    </form>
+  </details>
+</section>
+
+<section>
+  <h2>Sesje przypięte do dnia</h2>
+  <p>Przypięta sesja ma pierwszeństwo przed kolejką, np. wyjazd na linę z partnerem.</p>
+  {% if przypiete %}<ul class="lista">{% for d, s in przypiete %}<li><span>{{ d|dzien }}: {{ s.nazwa if s else "sesja spoza katalogu" }}</span>
+    <form method="post" action="/odepnij"><button class="link" name="data" value="{{ d }}">Odepnij</button></form></li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="/przypnij">
+    <div class="rzad"><label>Dzień<input type="date" name="data" min="{{ dzis }}" required value="{{ dzis }}"></label>
+    <label>Sesja<select name="sesja">{{ w.sesje() }}</select></label></div>
+    <button class="drugi">Przypnij</button>
+  </form>
+</section>
+{% endblock %}

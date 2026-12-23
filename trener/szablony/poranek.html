@@ -1,0 +1,33 @@
+{% extends "baza.html" %}
+{% block tytul %}Poranek{% endblock %}
+{% block tresc %}
+<header class="naglowek"><p>{{ dzien|dzien }}</p><h1>Poranny wpis</h1></header>
+<form method="post" action="/poranek">
+  <input type="hidden" name="data" value="{{ dzien }}">
+  <div class="rzad duze">
+    <label>HRV, rMSSD (ms)<input type="number" name="rmssd" min="3" max="300" step="any" inputmode="decimal" value="{{ wpis.rmssd|round(1) if wpis and wpis.rmssd else '' }}" autofocus></label>
+    <label>Czas na trening z dojazdem (min)<input type="number" name="czas" min="0" max="960" step="5" inputmode="numeric" required value="{{ czas }}"></label>
+  </div>
+  <p class="podpis">Bez pomiaru HRV zostaw puste pole. Strefa będzie wtedy najwyżej żółta, a w okresie kalibracji wyniknie z ankiety.</p>
+  {% for k, (pytanie, opisy) in ANKIETA.items() %}
+  <fieldset class="skala">
+    <legend>{{ pytanie }}</legend>
+    <div>{% for i in range(1, 6) %}<label title="{{ opisy[i-1] }}"><input type="radio" name="{{ k }}" value="{{ i }}" required data-opis="{{ opisy[i-1] }}" aria-label="{{ i }}: {{ opisy[i-1] }}"{% if wpis and wpis[k] == i %} checked{% endif %}><span>{{ i }}</span></label>{% endfor %}</div>
+    <output>1: {{ opisy[0]|lower }}. 5: {{ opisy[4]|lower }}.</output>
+  </fieldset>
+  {% endfor %}
+  <details{% if wpis and wpis.bol %} open{% endif %}>
+    <summary>Coś boli</summary>
+    <p class="podpis">Lekki: czuć, ale nie zmienia ruchu. Wyraźny: zmienia ruch lub boli przy obciążeniu.</p>
+    <div class="bole">{% for m, n in CIALO.items() %}<label>{{ n }}<select name="bol_{{ m }}">
+      {% for v, o in [("", "Nie boli"), ("lekki", "Lekki"), ("wyrazny", "Wyraźny")] %}<option value="{{ v }}"{% if wpis and wpis.bol.get(m, "") == v %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></label>{% endfor %}</div>
+  </details>
+  <label class="ptak"><input type="checkbox" name="choroba" value="1"{% if wpis and wpis.choroba %} checked{% endif %}> Choroba: gorączka, infekcja lub inne objawy</label>
+  <details{% if wpis and (wpis.sen_h or wpis.notatka) %} open{% endif %}>
+    <summary>Godziny snu i notatka</summary>
+    <label>Godziny snu<input type="number" name="sen_h" min="0" max="24" step="any" value="{{ wpis.sen_h if wpis and wpis.sen_h is not none else '' }}"></label>
+    <label>Notatka<input name="notatka" maxlength="500" value="{{ wpis.notatka if wpis else '' }}"></label>
+  </details>
+  <button>{{ "Ułóż trening" if dzien == dzis else "Zapisz wpis" }}</button>
+</form>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "baza.html" %}
+{% block tytul %}Ustawienia{% endblock %}
+{% block tresc %}
+<header class="naglowek"><h1>Ustawienia</h1></header>
+<form method="post" action="/ustawienia">
+  {% for grupa, pola in grupy.items() %}
+  <fieldset class="ustawienia"><legend>{{ grupa }}</legend>
+    {% for k, opis, v, dom, dol, gora, calk in pola %}
+    <label><span>{{ opis }}{% if v != dom %}<small>domyślnie {{ dom|liczba }}</small>{% endif %}</span><input type="number" name="{{ k }}" value="{{ v }}" min="{{ dol }}" max="{{ gora }}" step="{{ '1' if calk else 'any' }}" required></label>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <button>Zapisz ustawienia</button>
+</form>
+<form method="post" action="/ustawienia"><button class="link" name="domyslne" value="1" data-pewne="Kliknij, by przywrócić">Przywróć wartości domyślne</button></form>
+<section>
+  <h2>Kopia zapasowa</h2>
+  <p>Jeden plik zawiera cały plan, historię i ustawienia.</p>
+  <p><a class="przycisk drugi" href="/kopia">Pobierz kopię bazy</a></p>
+</section>
+{% endblock %}

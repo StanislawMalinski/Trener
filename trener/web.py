@@ -1,0 +1,344 @@
+"""Interfejs WWW: strony renderowane po stronie serwera."""
+import base64
+import binascii
+import logging
+import os
+import secrets
+import sqlite3
+import tempfile
+from contextlib import asynccontextmanager
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
+
+from . import baza, katalog as kat, serwis
+from .gotowosc import PYTANIA
+from .parametry import DEFINICJE
+from .serwis import Blad
+
+TU = Path(__file__).parent
+KATALOG = kat.wczytaj()
+ANKIETA = {
+    "sen": ("Jak minęła noc?", ["Bardzo źle lub prawie bez snu", "Słabo, z pobudkami", "Przeciętnie", "Dobrze", "Świetnie, pełny wypoczynek"]),
+    "miesnie": ("Jak czują się mięśnie?", ["Bardzo obolałe, ruch boli", "Mocno obolałe, sztywne", "Umiarkowanie obolałe", "Lekko czuć wczorajszy trening", "Świeże, bez obolałości"]),
+    "energia": ("Energia i chęć do treningu", ["Brak, wyczerpanie", "Niska, ciężko się zebrać", "Neutralna", "Dobra", "Pełna, chcę trenować"]),
+    "stres": ("Stres i napięcie", ["Bardzo duży, przytłaczający", "Duży", "Umiarkowany", "Lekki", "Spokój"]),
+}
+DNI = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"]
+MIESIACE = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września",
+            "października", "listopada", "grudnia"]
+
+
+@asynccontextmanager
+async def start(app):
+    baza.przygotuj()
+    if not os.environ.get("TRENER_HASLO"):
+        logging.getLogger("uvicorn.error").warning("TRENER_HASLO nie jest ustawione: aplikacja działa bez logowania.")
+    yield
+
+
+app = FastAPI(title="Trener", lifespan=start, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=TU / "static"), name="static")
+szablony = Jinja2Templates(directory=TU / "szablony")
+
+
+def liczba_pl(x):
+    return f"{x:g}".replace(".", ",").replace("-", "−")
+
+
+szablony.env.filters.update(
+    dzien=lambda d: f"{DNI[d.weekday()]}, {d.day} {MIESIACE[d.month - 1]}",
+    krotka=lambda d: f"{d.day}.{d.month:02d}",
+    liczba=liczba_pl,
+    godziny=lambda m: f"{int(m) // 60} h {int(m) % 60:02d} min" if m >= 60 else f"{liczba_pl(m)} min",
+)
+szablony.env.globals.update(KATALOG=KATALOG, CECHY=kat.CECHY, TYPY=kat.TYPY, CIALO=kat.CZESCI_CIALA, ANKIETA=ANKIETA,
+                            WYKONANIE=serwis.WYKONANIE, SZABLONY=serwis.SZABLONY)
+
+
+def teraz():
+    """Czas lokalny (zmienna TZ); osobna funkcja, żeby testy mogły ją podmienić."""
+    return datetime.now()
+
+
+# --- bezpieczeństwo --------------------------------------------------------------------
+
+def _haslo_ok(naglowek, haslo):
+    schemat, _, reszta = naglowek.partition(" ")
+    if schemat.lower() != "basic":
+        return False
+    try:
+        podane = base64.b64decode(reszta, validate=True).partition(b":")[2]
+    except (binascii.Error, ValueError):
+        return False
+    return secrets.compare_digest(podane, haslo.encode())
+
+
+@app.middleware("http")
+async def straznik(request: Request, dalej):
+    haslo = os.environ.get("TRENER_HASLO")
+    if haslo and request.url.path != "/zdrowie" and not _haslo_ok(request.headers.get("authorization", ""), haslo):
+        return PlainTextResponse("Podaj hasło.", 401, {"WWW-Authenticate": 'Basic realm="Trener", charset="UTF-8"'})
+    if request.method == "POST":
+        # Przeglądarka sama dołącza hasło, więc formularz z obcej strony musi zostać odrzucony.
+        zrodlo = request.headers.get("origin") or request.headers.get("referer")
+        hosty = {request.headers.get("host"), request.headers.get("x-forwarded-host")}
+        if zrodlo and urlsplit(zrodlo).netloc not in hosty:
+            return PlainTextResponse("Żądanie z innej strony zostało odrzucone.", 403)
+    odp = await dalej(request)
+    odp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'"
+    odp.headers["X-Content-Type-Options"] = "nosniff"
+    odp.headers["Referrer-Policy"] = "same-origin"
+    if not request.url.path.startswith("/static"):
+        odp.headers["Cache-Control"] = "no-store"
+    return odp
+
+
+@app.exception_handler(Blad)
+def pokaz_blad(request, e):
+    return szablony.TemplateResponse(request, "blad.html", {"komunikat": str(e), "strona": ""}, status_code=400)
+
+
+# --- pomocnicze ------------------------------------------------------------------------
+
+async def formularz(request: Request):
+    return await request.form()
+
+
+def liczba(f, klucz, opis, typ=int, wymagana=True):
+    tekst = str(f.get(klucz, "")).strip().replace(",", ".")
+    if not tekst and not wymagana:
+        return None
+    try:
+        return typ(tekst)
+    except (ValueError, OverflowError):
+        raise Blad(f"„{opis}”: podaj liczbę.") from None
+
+
+def data(tekst):
+    try:
+        return date.fromisoformat(str(tekst))
+    except ValueError:
+        raise Blad("Podaj poprawną datę.") from None
+
+
+def na(adres):
+    return RedirectResponse(adres, 303)
+
+
+def strona(request, nazwa, **k):
+    return szablony.TemplateResponse(request, f"{nazwa}.html", {"strona": nazwa, "dzis": teraz().date(), **k})
+
+
+# --- dziś ------------------------------------------------------------------------------
+
+@app.get("/")
+def dzis(request: Request):
+    d = teraz().date()
+    with baza.polaczenie() as db:
+        ocena = serwis.ocena(db, d)
+        if not ocena:
+            return na("/poranek")
+        hist = [h for h in serwis.historia(db, d) if h["data"] == d]
+        wynik = serwis.trening(db, d)
+        zrobione = {h["sesja"] for h in hist}
+        return strona(request, "dzis", ocena=ocena, wynik=wynik, hist=hist, zrobione=zrobione,
+                      tydzien=serwis.tydzien(db, KATALOG, d), godzina=teraz().strftime("%H:%M"))
+
+
+@app.get("/poranek")
+def poranek(request: Request, d: str = ""):
+    dzien = data(d) if d else teraz().date()
+    with baza.polaczenie() as db:
+        wpisy = serwis.poranki(db)
+    ostatni = wpisy[max(wpisy)] if wpisy else None
+    return strona(request, "poranek", dzien=dzien, wpis=wpisy.get(dzien),
+                  czas=(wpisy.get(dzien) or ostatni or {"czas": 120})["czas"])
+
+
+@app.post("/poranek")
+def zapisz_poranek(f=Depends(formularz)):
+    dzien, t = data(f.get("data")), teraz()
+    if dzien > t.date():
+        raise Blad("Nie można zapisać poranka z przyszłości.")
+    with baza.polaczenie() as db:
+        serwis.zapisz_poranek(
+            db, dzien, liczba(f, "rmssd", "HRV", float, False),
+            {k: liczba(f, k, ANKIETA[k][0], wymagana=False) for k in PYTANIA},
+            {m: f.get(f"bol_{m}", "") for m in kat.CZESCI_CIALA}, f.get("choroba") == "1",
+            liczba(f, "czas", "Dostępny czas"), liczba(f, "sen_h", "Godziny snu", float, False), str(f.get("notatka", "")))
+        if dzien == t.date():
+            serwis.uloz_trening(db, KATALOG, dzien, t)
+    return na("/" if dzien == t.date() else "/historia")
+
+
+@app.post("/przelicz")
+def przelicz(f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        serwis.uloz_trening(db, KATALOG, teraz().date(), teraz(), liczba(f, "czas", "Dostępny czas"))
+    return na("/")
+
+
+# --- historia --------------------------------------------------------------------------
+
+@app.post("/wykonanie")
+def wykonanie(f=Depends(formularz)):
+    dzien = data(f.get("data"))
+    if dzien > teraz().date():
+        raise Blad("Nie można zapisać treningu z przyszłości.")
+    try:
+        godzina = time.fromisoformat(str(f.get("koniec", "")))
+    except ValueError:
+        raise Blad("Podaj godzinę zakończenia.") from None
+    with baza.polaczenie() as db:
+        serwis.zapisz_wykonanie(db, KATALOG, str(f.get("sesja")), dzien, godzina.replace(tzinfo=None), liczba(f, "minuty", "Czas"),
+                                liczba(f, "rpe", "RPE"), str(f.get("wykonanie", "plan")), str(f.get("notatka", "")))
+    return na("/" if f.get("skad") == "dzis" else "/historia")
+
+
+@app.get("/historia")
+def historia(request: Request):
+    t = teraz()
+    with baza.polaczenie() as db:
+        wpisy = serwis.poranki(db)
+        o = serwis.Ocena(wpisy, serwis.parametry(db))
+        oceny = [(d, wpisy[d], o.dzien(d)) for d in sorted(wpisy, reverse=True)[:60]]
+        hist = serwis.historia(db, t.date() - timedelta(days=180), malejaco=True)
+    return strona(request, "historia", hist=hist, oceny=oceny, godzina=t.strftime("%H:%M"))
+
+
+@app.post("/historia/{hid}/usun")
+def usun_trening(hid: int):
+    with baza.polaczenie() as db:
+        db.execute("DELETE FROM historia WHERE id = ?", (hid,))
+    return na("/historia")
+
+
+# --- plan ------------------------------------------------------------------------------
+
+@app.get("/plan")
+def plan(request: Request):
+    d = teraz().date()
+    with baza.polaczenie() as db:
+        przypiete = [(date.fromisoformat(r["data"]), KATALOG.sesje.get(r["sesja"])) for r in
+                     db.execute("SELECT * FROM przypieta WHERE data >= ? ORDER BY data", (d.isoformat(),))]
+        return strona(request, "plan", plany=serwis.plany(db), przypiete=przypiete)
+
+
+@app.post("/makro")
+def makro(f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        serwis.dodaj_makro(db, KATALOG, f.get("dyscyplina"), str(f.get("nazwa", "")), data(f.get("start")),
+                           str(f.get("cel", "")), f.get("szablon"))
+    return na("/plan")
+
+
+@app.post("/makro/{mid}/usun")
+def usun_makro(mid: int):
+    with baza.polaczenie() as db:
+        db.execute("DELETE FROM makrocykl WHERE id = ?", (mid,))
+    return na("/plan")
+
+
+def _formularz_mezo(request, makro_id, mezo_id=None):
+    with baza.polaczenie() as db:
+        m = next((m for m in serwis.plany(db) if m["id"] == makro_id), None)
+    z = next((z for z in m["mezo"] if z["id"] == mezo_id), None) if m else None
+    if not m or (mezo_id and not z):
+        raise Blad("Nie ma takiego cyklu.")
+    return strona(request, "mezo", makro=m, mezo=z, pula=KATALOG.dyscypliny[m["dyscyplina"]]["domyslnie"],
+                  sesje=KATALOG.lista(m["dyscyplina"], "Q"))
+
+
+@app.get("/makro/{mid}/mezo")
+def nowe_mezo(request: Request, mid: int):
+    return _formularz_mezo(request, mid)
+
+
+@app.get("/makro/{mid}/mezo/{zid}")
+def edytuj_mezo(request: Request, mid: int, zid: int):
+    return _formularz_mezo(request, mid, zid)
+
+
+@app.post("/makro/{mid}/mezo")
+@app.post("/makro/{mid}/mezo/{zid}")
+def zapisz_mezo(mid: int, zid: int | None = None, f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        serwis.zapisz_mezo(db, KATALOG, mid, zid, str(f.get("nazwa", "")), f.get("cecha"), liczba(f, "tygodnie", "Tygodnie"),
+                           *(liczba(f, k, f"Sesje {k.upper()}") for k in "qer"), f.getlist("kolejka"))
+    return na("/plan")
+
+
+@app.post("/mezo/{zid}/usun")
+def usun_mezo(zid: int):
+    with baza.polaczenie() as db:
+        db.execute("DELETE FROM mezocykl WHERE id = ?", (zid,))
+    return na("/plan")
+
+
+@app.post("/mezo/{zid}/przesun")
+def przesun_mezo(zid: int, f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        serwis.przesun_mezo(db, zid, f.get("kierunek"))
+    return na("/plan")
+
+
+@app.post("/przypnij")
+def przypnij(f=Depends(formularz)):
+    d, sesja = data(f.get("data")), str(f.get("sesja"))
+    if sesja not in KATALOG.sesje or d < teraz().date():
+        raise Blad("Wybierz sesję z listy i dzień od dziś w przód.")
+    with baza.polaczenie() as db:
+        db.execute("INSERT OR REPLACE INTO przypieta VALUES (?, ?)", (d.isoformat(), sesja))
+    return na("/plan")
+
+
+@app.post("/odepnij")
+def odepnij(f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        db.execute("DELETE FROM przypieta WHERE data = ?", (data(f.get("data")).isoformat(),))
+    return na("/plan")
+
+
+# --- ustawienia ------------------------------------------------------------------------
+
+@app.get("/ustawienia")
+def ustawienia(request: Request):
+    with baza.polaczenie() as db:
+        p = serwis.parametry(db)
+    grupy = {}
+    for k, (dom, opis, dol, gora, grupa) in DEFINICJE.items():
+        grupy.setdefault(grupa, []).append((k, opis, p[k], dom, dol, gora, isinstance(dom, int)))
+    return strona(request, "ustawienia", grupy=grupy)
+
+
+@app.post("/ustawienia")
+def zapisz_ustawienia(f=Depends(formularz)):
+    with baza.polaczenie() as db:
+        serwis.zapisz_parametry(db, {} if f.get("domyslne") else
+                                {k: liczba(f, k, v[1], float) for k, v in DEFINICJE.items()})
+    return na("/ustawienia")
+
+
+@app.get("/kopia")
+def kopia():
+    """Spójna kopia bazy, także gdy aplikacja właśnie zapisuje."""
+    uchwyt, plik = tempfile.mkstemp(suffix=".db")
+    os.close(uchwyt)
+    with baza.polaczenie() as db:
+        cel = sqlite3.connect(plik)
+        db.backup(cel)
+        cel.close()
+    return FileResponse(plik, filename=f"trener-{teraz():%Y-%m-%d}.db", media_type="application/vnd.sqlite3",
+                        background=BackgroundTask(os.unlink, plik))
+
+
+@app.get("/zdrowie")
+def zdrowie():
+    return Response("ok", media_type="text/plain")

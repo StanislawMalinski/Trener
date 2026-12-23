@@ -1,0 +1,70 @@
+{
+  "id": "ergometr",
+  "nazwa": "Ergometr",
+  "domyslnie": {"q": 2, "e": 2, "r": 0},
+  "stop": "Przerwij, gdy moc spada o ponad 5% albo RPE jest o 2 wyższe niż planowane.",
+  "sesje": [
+    {"id": "e-wyt-prog", "nazwa": "4 × 8 min na progu", "typ": "Q", "cecha": "wytrzymalosc", "miejsce": "ergometr", "rpe": 7,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 15, "min_min": 10, "opis": "Lekko, na końcu 3 × 10 mocnych pociągnięć"},
+       {"rodzaj": "glowna", "nazwa": "Interwały progowe", "serie": 4, "min_serii": 11, "opis": "8 min na progu, 3 min lekko", "lite": "Tempo o jedną strefę niżej niż próg"},
+       {"rodzaj": "schlodzenie", "nazwa": "Schłodzenie", "min": 11, "zalecane": 5, "opis": "Lekkie wiosłowanie, rozciąganie bioder"}]},
+    {"id": "e-wyt-dlugie", "nazwa": "3 × 15 min w stałym tempie", "typ": "Q", "cecha": "wytrzymalosc", "miejsce": "ergometr", "rpe": 6,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 12, "min_min": 10, "opis": "Lekko, z trzema krótkimi przyspieszeniami"},
+       {"rodzaj": "glowna", "nazwa": "Długie odcinki", "serie": 3, "min_serii": 18, "opis": "15 min nieco poniżej progu, 3 min lekko", "lite": "Tempo o jedną strefę niżej"},
+       {"rodzaj": "schlodzenie", "nazwa": "Schłodzenie", "min": 8, "zalecane": 5, "opis": "Lekkie wiosłowanie"}]},
+    {"id": "e-sila-start", "nazwa": "Siłowe odcinki z niską kadencją", "typ": "Q", "cecha": "sila", "miejsce": "ergometr", "rpe": 8,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 15, "min_min": 10, "opis": "Lekko, potem narastająca siła pociągnięcia"},
+       {"rodzaj": "glowna", "nazwa": "Mocne pociągnięcia", "serie": 8, "min_serii": 4, "opis": "15 pociągnięć z maksymalną siłą, kadencja 16–18, reszta lekko", "lite": "Ta sama siła, mniej serii"},
+       {"rodzaj": "schlodzenie", "nazwa": "Schłodzenie", "min": 8, "zalecane": 5, "opis": "Lekkie wiosłowanie"}]},
+    {"id": "e-moc-sprinty", "nazwa": "Sprinty 8 × 15 s", "typ": "Q", "cecha": "moc", "miejsce": "ergometr", "rpe": 8,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 15, "min_min": 10, "opis": "Lekko, z czterema krótkimi przyspieszeniami"},
+       {"rodzaj": "glowna", "nazwa": "Sprinty", "serie": 8, "min_serii": 3.5, "opis": "15 s maksymalnie, ok. 3 min bardzo lekko", "lite": "Mniej sprintów, przerwy o minutę dłuższe"},
+       {"rodzaj": "schlodzenie", "nazwa": "Schłodzenie", "min": 7, "zalecane": 5, "opis": "Lekkie wiosłowanie"}]},
+    {"id": "e-ws-500", "nazwa": "6 × 500 m", "typ": "Q", "cecha": "wytrzymalosc_silowa", "miejsce": "ergometr", "rpe": 9,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 15, "min_min": 10, "opis": "Lekko, z dwoma odcinkami po 250 m w tempie sesji"},
+       {"rodzaj": "glowna", "nazwa": "Odcinki 500 m", "serie": 6, "min_serii": 5, "opis": "500 m w równym, mocnym tempie, ok. 3 min lekko"},
+       {"rodzaj": "schlodzenie", "nazwa": "Schłodzenie", "min": 10, "zalecane": 5, "opis": "Lekkie wiosłowanie"}]},
+
+    {"id": "e-wyt-krotka", "nazwa": "Krótki próg", "typ": "Q", "cecha": "wytrzymalosc", "miejsce": "ergometr", "zamiennik": true, "rpe": 7,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 10, "min_min": 10, "opis": "Lekko, z przyspieszeniami"},
+       {"rodzaj": "glowna", "nazwa": "Interwały progowe", "serie": 4, "min_serii": 5, "opis": "4 min na progu, 1 min lekko", "lite": "Tempo o jedną strefę niżej niż próg"}]},
+    {"id": "e-sila-krotka", "nazwa": "Krótkie mocne pociągnięcia", "typ": "Q", "cecha": "sila", "miejsce": "ergometr", "zamiennik": true, "rpe": 8,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 10, "min_min": 10, "opis": "Lekko, z narastającą siłą"},
+       {"rodzaj": "glowna", "nazwa": "Mocne pociągnięcia", "serie": 5, "min_serii": 4, "opis": "12 pociągnięć z maksymalną siłą, reszta lekko", "lite": "Ta sama siła, mniej serii"}]},
+    {"id": "e-moc-krotka", "nazwa": "Krótkie sprinty", "typ": "Q", "cecha": "moc", "miejsce": "ergometr", "zamiennik": true, "rpe": 8,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 10, "min_min": 10, "opis": "Lekko, z przyspieszeniami"},
+       {"rodzaj": "glowna", "nazwa": "Sprinty", "serie": 5, "min_serii": 3, "opis": "10 s maksymalnie, reszta bardzo lekko", "lite": "Mniej sprintów, dłuższe przerwy"}]},
+    {"id": "e-ws-krotka", "nazwa": "Krótkie odcinki 250 m", "typ": "Q", "cecha": "wytrzymalosc_silowa", "miejsce": "ergometr", "zamiennik": true, "rpe": 8,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 10, "min_min": 10, "opis": "Lekko, z przyspieszeniami"},
+       {"rodzaj": "glowna", "nazwa": "Odcinki 250 m", "serie": 6, "min_serii": 3, "opis": "250 m mocno, ok. 2 min lekko"}]},
+
+    {"id": "e-e-ut2", "nazwa": "UT2", "typ": "E", "cecha": "wytrzymalosc", "miejsce": "ergometr", "na_czerwona": true, "rpe": 3,
+     "obciazenie": ["plecy", "kolano"],
+     "bloki": [
+       {"rodzaj": "rozgrzewka", "nazwa": "Rozgrzewka", "min": 10, "min_min": 5, "opis": "Bardzo lekko"},
+       {"rodzaj": "glowna", "nazwa": "UT2 w stałym tempie", "min": 45, "opis": "Kadencja 18–20, można swobodnie rozmawiać"},
+       {"rodzaj": "schlodzenie", "nazwa": "Rozciąganie", "min": 5, "opis": "Biodra, tył uda, plecy"}]},
+
+    {"id": "e-r-mobilnosc", "nazwa": "Mobilność pleców i bioder", "typ": "R", "cecha": null, "miejsce": "dom", "rpe": 1,
+     "bloki": [
+       {"rodzaj": "glowna", "nazwa": "Mobilność", "min": 25, "opis": "Odcinek lędźwiowy i piersiowy, biodra, tył uda; bez bólu"}]}
+  ]
+}

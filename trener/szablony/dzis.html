@@ -1,0 +1,82 @@
+{% extends "baza.html" %}
+{% import "_wykonanie.html" as w with context %}
+{% block tytul %}Dziś{% endblock %}
+{% block tresc %}
+<header class="gotowosc {{ ocena.kod }}">
+  <p>{{ dzis|dzien }}</p>
+  <h1>Strefa {{ ocena.nazwa|lower }}</h1>
+  <p class="liczba"><strong>{{ ocena.G }}</strong> gotowość na 100</p>
+</header>
+{% for o in ocena.ostrzezenia %}<p class="uwaga">{{ o }}</p>{% endfor %}
+
+{% if hist %}
+<section>
+  <h2>Zrobione dziś</h2>
+  <ul class="lista">{% for h in hist %}<li><span>{{ h.nazwa }}</span><span>{{ h.minuty }} min, RPE {{ h.rpe }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if wynik %}
+{% set do_zrobienia = wynik.pozycje|rejectattr("sesja", "in", zrobione)|list %}
+{% for p in do_zrobienia %}
+<article class="sesja">
+  <p class="gdzie">{{ KATALOG.dyscypliny[p.dyscyplina].nazwa }}{% if p.cecha and p.typ == "Q" %}, {{ CECHY[p.cecha]|lower }}{% endif %}. {{ p.miejsce_nazwa }}</p>
+  <h2>{{ p.nazwa }}</h2>
+  <p class="meta"><span class="znak">{{ p.etykieta }}</span> {{ p.min|godziny }} na miejscu, planowane RPE {{ p.rpe }}</p>
+  <div class="pasek" aria-hidden="true">
+    {% if p.dojazd %}<i class="droga" style="flex-grow:{{ p.dojazd }}"></i>{% endif %}
+    {% for b in p.bloki %}<i class="{{ b.rodzaj }}" style="flex-grow:{{ b.min }}"></i>{% endfor %}
+    {% if p.powrot %}<i class="droga" style="flex-grow:{{ p.powrot }}"></i>{% endif %}
+  </div>
+  <ol class="bloki">
+    {% if p.dojazd %}<li class="droga"><b>{{ p.dojazd }} min</b><div>Dojazd</div></li>{% endif %}
+    {% for b in p.bloki %}<li class="{{ b.rodzaj }}"><b>{{ b.min|liczba }} min</b><div><strong>{{ b.nazwa }}{% if b.serie %}, {{ b.serie }} ×{% endif %}</strong><span>{{ b.opis }}</span></div></li>{% endfor %}
+    {% if p.powrot %}<li class="droga"><b>{{ p.powrot }} min</b><div>Powrót</div></li>{% endif %}
+  </ol>
+  {% if p.stop %}<p class="stop">{{ p.stop }}</p>{% endif %}
+  <details>
+    <summary>Zapisz wykonanie</summary>
+    <form method="post" action="/wykonanie">
+      <input type="hidden" name="sesja" value="{{ p.sesja }}"><input type="hidden" name="data" value="{{ dzis }}"><input type="hidden" name="skad" value="dzis">
+      {{ w.pola(p.min|round|int, p.rpe, godzina) }}
+      <button>Zapisz trening</button>
+    </form>
+  </details>
+</article>
+{% endfor %}
+{% if do_zrobienia %}
+<p class="suma">Od wyjścia do powrotu {{ wynik.razem|godziny }} z dostępnych {{ wynik.czas|godziny }}.</p>
+{% elif hist %}
+<p class="pusto">Na dziś wystarczy.</p>
+{% elif not tydzien %}
+<p class="pusto">Nie masz jeszcze planu na ten tydzień. <a href="/plan">Dodaj makrocykl</a>, a trening pojawi się tutaj.</p>
+{% else %}
+<p class="pusto">Dziś dzień wolny.</p>
+{% endif %}
+{% for x in wynik.wskazowki %}<p class="wskazowka">{{ x }}</p>{% endfor %}
+{% endif %}
+
+<section>
+  <h2>Skąd ta decyzja</h2>
+  <ul class="powody">{% for x in ocena.powody %}<li>{{ x }}</li>{% endfor %}{% if wynik %}{% for x in wynik.powody %}<li>{{ x }}</li>{% endfor %}{% endif %}</ul>
+  <form method="post" action="/przelicz" class="wiersz">
+    <label>Czas od teraz, z dojazdem (min)<input type="number" name="czas" min="0" max="960" step="5" required value="{{ wynik.czas if wynik else 120 }}"></label>
+    <button class="drugi">Ułóż ponownie</button>
+  </form>
+  <p><a href="/poranek">Popraw poranny wpis</a></p>
+</section>
+
+{% if tydzien %}
+<section>
+  <h2>Ten tydzień</h2>
+  {% for t in tydzien %}
+  <div class="tydzien">
+    <h3>{{ t.nazwa }}</h3>
+    <p>{{ t.mezo.nazwa }}, tydzień {{ t.nr }} z {{ t.mezo.tygodnie }}</p>
+    <dl>{% for typ, ile, cel in t.typy %}<div><dt>{{ TYPY[typ]|capitalize }}</dt><dd>{{ ile }} z {{ cel }}</dd></div>{% endfor %}</dl>
+    {% if t.nastepna %}<p>Następna jakościowa: {{ t.nastepna }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block tytul %}Trener{% endblock %} · Trener</title>
+<link rel="icon" href="/static/ikona.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/styl.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<nav aria-label="Główna">
+  {% for adres, id, nazwa in [("/", "dzis", "Dziś"), ("/plan", "plan", "Plan"), ("/historia", "historia", "Historia"), ("/ustawienia", "ustawienia", "Ustawienia")] %}
+  <a href="{{ adres }}"{% if strona == id or (id == "dzis" and strona == "poranek") or (id == "plan" and strona == "mezo") %} aria-current="page"{% endif %}>{{ nazwa }}</a>
+  {% endfor %}
+</nav>
+<main>{% block tresc %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{% macro pola(minuty, rpe, godzina) %}
+<div class="rzad">
+  <label>Czas (min)<input type="number" name="minuty" min="1" max="960" required value="{{ minuty }}"></label>
+  <label>Koniec<input type="time" name="koniec" required value="{{ godzina }}"></label>
+  <label>RPE 1–10<input type="number" name="rpe" min="1" max="10" required value="{{ rpe }}"></label>
+</div>
+<label>Jak poszło
+  <select name="wykonanie">{% for k, n in WYKONANIE.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<label>Notatka<input name="notatka" maxlength="500"></label>
+{% endmacro %}
+{% macro sesje(typy="QER") %}
+{% for d in KATALOG.dyscypliny.values() %}<optgroup label="{{ d.nazwa }}">
+{% for s in KATALOG.sesje.values() if s.dyscyplina == d.id and s.typ in typy %}<option value="{{ s.id }}">{{ s.nazwa }} ({{ s.typ }})</option>{% endfor %}
+</optgroup>{% endfor %}
+{% endmacro %}
