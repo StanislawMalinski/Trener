@@ -44,7 +44,7 @@ def dopasuj(sesja, limit, p, wariant="pelny"):
     bloki = []
     for b in sesja["bloki"]:
         n = {"rodzaj": b["rodzaj"], "nazwa": b.get("nazwa") or "Przerwa", "opis": b.get("opis", ""), "serie": b.get("serie"),
-             "kroki": b.get("bloki", []), "s": sekundy(b), "przerwa": b["typ"] == "przerwa", "dol": 0}
+             "kroki": b.get("bloki", []), "s": sekundy(b), "przerwa": b["typ"] == "przerwa", "dol": 0, "cel": b.get("cel")}
         n["pelne_s"] = n["s"]
         if n["serie"]:
             n["s_serii"], n["pelne"] = n["s"] // n["serie"], n["serie"]
@@ -96,7 +96,7 @@ def dopasuj(sesja, limit, p, wariant="pelny"):
     bloki = [n for n in bloki if n["s"] and (n["s"] == n["pelne_s"] or n["s"] >= 180 or n["rodzaj"] in ("rozgrzewka", "glowna"))]
     while bloki and bloki[-1]["przerwa"]:
         bloki.pop()
-    return [{**{k: n[k] for k in ("rodzaj", "nazwa", "opis", "serie", "s", "kroki", "przerwa")},
+    return [{**{k: n[k] for k in ("rodzaj", "nazwa", "opis", "serie", "s", "kroki", "przerwa", "cel")},
              "min": n["s"] / 60, "skrocony": n["s"] < n["pelne_s"]} for n in bloki]
 
 

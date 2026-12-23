@@ -3,7 +3,7 @@
 Blok to słownik z polem „typ”. Pętla ma „serie” (liczbę powtórzeń) i „bloki” (sekwencję w środku),
 więc pętle można dowolnie zagnieżdżać.
 
-Treść sesji:      krok {nazwa, opis, s} | przerwa {s} | petla
+Treść sesji:      krok {nazwa, opis, s, cel?: {wg, od, do}} | przerwa {s} | petla
 Układ makrocyklu: mezo {nazwa, cecha, tygodnie, q, e, r, bloki: kolejka} | petla
 Kolejka mezo:     sesja {sesja: id} | petla
 
@@ -94,20 +94,32 @@ class _Czytnik:
 
 # --- treść sesji -----------------------------------------------------------------------
 
-def _krok(b):
+def _krok(b, cele):
     nazwa = tekst(b, "nazwa", 80)
     if not nazwa:
         raise Blad("Nazwij ten krok.", b.get("k"))
-    return {"nazwa": nazwa, "opis": tekst(b, "opis", 300), "s": liczba(b, "s", "Czas w sekundach", 1, 4 * 3600)}
+    n = {"nazwa": nazwa, "opis": tekst(b, "opis", 300), "s": liczba(b, "s", "Czas w sekundach", 1, 4 * 3600)}
+    if c := b.get("cel"):
+        if not isinstance(c, dict) or c.get("wg") not in cele:
+            raise Blad("Wybierz z listy, względem czego liczyć intensywność.", b.get("k"))
+        c = {**c, "k": b.get("k")}
+        od, do = (liczba(c, p, f"Intensywność {p}", *cele[c["wg"]]) for p in ("od", "do"))
+        if od > do:
+            raise Blad("Intensywność „od” nie może być większa niż „do”.", b.get("k"))
+        n["cel"] = {"wg": c["wg"], "od": od, "do": do}
+    return n
 
 
 def _przerwa(b):
     return {"s": liczba(b, "s", "Czas przerwy w sekundach", 1, 3600)}
 
 
-def tresc(bloki):
-    """Sprawdzona treść sesji. Pola dotyczące skracania mają tylko bloki najwyższego poziomu."""
-    wynik = _Czytnik({"krok": _krok, "przerwa": _przerwa}, 100).lista(bloki)
+def tresc(bloki, cele=None):
+    """Sprawdzona treść sesji. Pola dotyczące skracania mają tylko bloki najwyższego poziomu.
+
+    cele: {id wyznacznika: (najmniej, najwięcej)}, według których krok może podawać intensywność.
+    """
+    wynik = _Czytnik({"krok": lambda b: _krok(b, cele or {}), "przerwa": _przerwa}, 100).lista(bloki)
     rodzaj = "glowna"
     for b, n in zip(bloki, wynik):
         if n["typ"] == "przerwa":
@@ -140,6 +152,8 @@ def z_pliku(b, gora=True):
         n = {"typ": "petla", **n, "serie": b["serie"], "bloki": [z_pliku(x, False) for x in kroki]}
     else:
         n = {"typ": "krok", **n, "s": round(b["s"] if "s" in b else b["min"] * 60)}
+        if "cel" in b:
+            n["cel"] = b["cel"]
     if gora:
         n["rodzaj"] = b["rodzaj"]
         if "lite" in b:

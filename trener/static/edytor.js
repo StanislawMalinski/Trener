@@ -201,6 +201,20 @@
     const s = el("input", { ...atr, max: 59, step: 5, value: (b.s || 0) % 60, "aria-label": "Sekundy" });
     return el("div", { class: "czas" }, "Czas", el("div", {}, m, "min", s, "s"));
   };
+  // Cel intensywności względem wyznacznika z danych zawodnika: procenty albo stopnie od maksimum.
+  const poleCelu = (b) => {
+    if (!dane.wyznaczniki.length) return null;
+    const w = b.cel && dane.wyznaczniki.find((x) => x.id === b.cel.wg);
+    const lista = el("label", {}, "Intensywność względem", el("select", { onchange: (e) => zmien(() => {
+      const n = dane.wyznaczniki.find((x) => x.id === e.target.value);
+      if (!n) delete b.cel;
+      else b.cel = { ...(w && w.stopnie === n.stopnie ? b.cel : n.stopnie ? { od: -3, do: -2 } : { od: 75, do: 80 }), wg: n.id };
+    }) }, el("option", { value: "" }, "Bez celu"), ...dane.wyznaczniki.map((x) => el("option", { value: x.id, selected: x === w }, x.nazwa))));
+    if (!w) return el("div", { class: "rzad" }, lista);
+    const atr = { type: "number", min: w.zakres[0], max: w.zakres[1] };
+    const jednostka = w.stopnie ? "stopnie od maksimum" : "%";
+    return el("div", { class: "rzad" }, lista, pole(b.cel, "od", `Od (${jednostka})`, atr), pole(b.cel, "do", `Do (${jednostka})`, atr));
+  };
   const minuty = [(s) => (s == null ? "" : s / 60), (v) => (v === "" ? null : Math.round(Number(v) * 60))];
 
   const pola = (b, gora) => {
@@ -231,7 +245,7 @@
     const najkrocej = gora && { rozgrzewka: "Skracaj najwyżej do (min)", schlodzenie: "Zalecane minimum (min)" }[b.rodzaj];
     return [el("div", { class: "rzad" }, pole(b, "nazwa", "Nazwa", { maxlength: 80 }), poleCzasu(b), czesc,
       najkrocej && pole(b, "min_s", najkrocej, { type: "number", min: 0, max: 240 }, minuty)),
-    pole(b, "opis", "Opis (opcjonalnie)", { maxlength: 300 })];
+    poleCelu(b), pole(b, "opis", "Opis (opcjonalnie)", { maxlength: 300 })];
   };
 
   const akcje = (b, w) => {
