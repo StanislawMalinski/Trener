@@ -1,0 +1,31 @@
+{% extends "baza.html" %}
+{% import "_wykonanie.html" as w with context %}
+{% block tytul %}Uzupełnij treningi{% endblock %}
+{% macro ukryte(d) %}<input type="hidden" name="data" value="{{ d }}"><input type="hidden" name="skad" value="uzupelnij">{% endmacro %}
+{% block tresc %}
+<header class="naglowek"><h1>Uzupełnij treningi</h1>
+  <p>Tydzień {{ dni[0].data|krotka }}–{{ niedziela|krotka }}.{{ niedziela.year }}</p></header>
+<form method="get" action="/uzupelnij" class="wiersz"><label>Przejdź do dnia<input type="date" name="d" min="1970-01-01" max="{{ dzis }}" required value="{{ dzien }}"></label><button class="drugi">Pokaż tydzień</button></form>
+<p class="akcje"><a href="/uzupelnij?d={{ poprzedni }}">Poprzedni tydzień</a>{% if nastepny <= dzis %}<a href="/uzupelnij?d={{ nastepny }}">Następny tydzień</a>{% endif %}</p>
+{% for x in dni|reverse %}
+<section id="d-{{ x.data }}" class="dzien">
+  <h2>{{ x.data|dzien }}{% if x.data == dzis %} (dziś){% endif %}</h2>
+  {% if x.zrobione %}<ul class="lista">{% for h in x.zrobione %}<li><span>{{ h.nazwa }}{% if h.notatka %}<small>{{ h.notatka }}</small>{% endif %}</span><span class="calosc">{{ h.minuty }} min, RPE {{ h.rpe }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="podpis">Brak zapisanych treningów.</p>{% endif %}
+  {% if zmiana and x.data == dzien %}<p class="uwaga" role="status">Zapisano. Zmieniło to dzisiejszy trening: <a href="/">zobacz nowy</a>.</p>{% endif %}
+  {% for p in x.propozycje %}
+  <details><summary>Zapisz zaproponowany: {{ p.nazwa }}</summary>
+    <form method="post" action="/wykonanie">{{ ukryte(x.data) }}<input type="hidden" name="sesja" value="{{ p.sesja }}">
+      {{ w.pola(p.min|round|int, p.rpe, godzina, x.data < dzis) }}
+      <button>Zapisz trening</button>
+    </form></details>
+  {% endfor %}
+  <details><summary>Dodaj {% if x.propozycje or x.zrobione %}inny {% endif %}trening</summary>
+    <form method="post" action="/wykonanie">{{ ukryte(x.data) }}
+      <label>Sesja<select name="sesja" required><option value="">Wybierz</option>{{ w.sesje() }}</select></label>
+      {{ w.pola("", "", godzina, x.data < dzis) }}
+      <button>Zapisz trening</button>
+    </form></details>
+</section>
+{% endfor %}
+{% endblock %}

@@ -148,3 +148,7 @@ button:disabled { opacity: .45; cursor: default; }
   .blok > .sekwencja { padding: 0 .3rem .1rem .4rem; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .skala span { transition: background-color .12s; } }
+
+/* uzupełnianie historii */
+.dzien { border-top: 1px solid var(--linia); padding-top: 1rem; margin-top: 1.25rem; scroll-margin-top: 1rem; }
+.dzien h2::first-letter { text-transform: uppercase; } .dzien details { margin: .25rem 0; }

@@ -281,8 +281,19 @@ def trening(db, dzien):
     return json.loads(r["wynik"]) if r else None
 
 
+def inny_trening(katalog, sesja_id):
+    """Trening spoza katalogu: „inny:dyscyplina:typ”. Obciąża te same partie co sesje tego typu, żeby zachować przerwy."""
+    _, _, reszta = sesja_id.partition("inny:")
+    d, _, typ = reszta.partition(":")
+    if d not in katalog.dyscypliny or typ not in TYPY:
+        return None
+    partie = {m for s in katalog.sesje.values() if (s["dyscyplina"], s["typ"]) == (d, typ) for m in s["obciazenie"]}
+    return {"id": sesja_id, "nazwa": f"Inna sesja: {katalog.dyscypliny[d]['nazwa'].lower()} ({TYPY[typ]})", "dyscyplina": d, "typ": typ,
+            "cecha": None, "zamiennik": False, "obciazenie": [m for m in CZESCI_CIALA if m in partie]}
+
+
 def zapisz_wykonanie(db, katalog, sesja_id, dzien, godzina: time, minuty, rpe, wykonanie="plan", notatka=""):
-    s = katalog.sesje.get(sesja_id)
+    s = katalog.sesje.get(sesja_id) or inny_trening(katalog, sesja_id)
     if not s or wykonanie not in WYKONANIE:
         raise Blad("Wybierz sesję z listy.")
     if not 1 <= minuty <= 960 or not 1 <= rpe <= 10:
@@ -293,12 +304,48 @@ def zapisz_wykonanie(db, katalog, sesja_id, dzien, godzina: time, minuty, rpe, w
         (dzien.isoformat(), datetime.combine(dzien, godzina).isoformat(), s["id"], s["nazwa"], s["dyscyplina"], s["typ"],
          s["cecha"], json.dumps(s["obciazenie"]), minuty, rpe, wykonanie, notatka.strip())).lastrowid
     mezo = mezo_na(db, dzien).get(s["dyscyplina"])
-    if s["typ"] == "Q" and mezo:
-        g = katalog.sesje.get(glowa(db, mezo))
-        if g and (s["id"] == g["id"] or (s["zamiennik"] and s["cecha"] == g["cecha"])):
-            db.execute("INSERT INTO kolejka_zdarzenie (mezo_id, sesja, powod, data, historia_id) VALUES (?, ?, 'zrobiona', ?, ?)",
-                       (mezo["id"], g["id"], dzien.isoformat(), hid))
+    if s["typ"] == "Q" and mezo and _zalicz(db, katalog, mezo, s, dzien, hid):
+        # Przy uzupełnianiu wstecz późniejsze sesje mogły zostać zapisane wcześniej i dopiero teraz pasują do kolejki.
+        for h in db.execute(
+                "SELECT * FROM historia h WHERE dyscyplina = ? AND typ = 'Q' AND data <= ? AND (koniec, id) > (SELECT koniec, id FROM historia WHERE id = ?) "
+                "AND NOT EXISTS (SELECT 1 FROM kolejka_zdarzenie WHERE historia_id = h.id) ORDER BY koniec, id",
+                (s["dyscyplina"], mezo["koniec"].isoformat(), hid)).fetchall():
+            if pozniejsza := katalog.sesje.get(h["sesja"]):
+                _zalicz(db, katalog, mezo, pozniejsza, date.fromisoformat(h["data"]), h["id"])
     return hid
+
+
+def _zalicz(db, katalog, mezo, s, dzien, hid):
+    """Przesuwa kolejkę, jeśli sesja jest jej głową albo zamiennikiem głowy."""
+    g = katalog.sesje.get(glowa(db, mezo))
+    if not g or not (s["id"] == g["id"] or (s["zamiennik"] and s["cecha"] == g["cecha"])):
+        return False
+    db.execute("INSERT INTO kolejka_zdarzenie (mezo_id, sesja, powod, data, historia_id) VALUES (?, ?, 'zrobiona', ?, ?)",
+               (mezo["id"], g["id"], dzien.isoformat(), hid))
+    return True
+
+
+def odswiez_dzis(db, katalog, teraz):
+    """Po zmianie historii układa dzisiejszy trening od nowa, o ile nic dziś jeszcze nie zrobiono. True, gdy się zmienił."""
+    dzis = teraz.date()
+    stary = trening(db, dzis)
+    if not stary or any(h["data"] == dzis for h in historia(db, dzis)):
+        return False
+    return uloz_trening(db, katalog, dzis, teraz, stary["czas"])["pozycje"] != stary["pozycje"]
+
+
+def dni_tygodnia(db, katalog, dzien, dzis):
+    """Dni tygodnia do dziś włącznie: zapisane treningi i sesje zaproponowane, których nie zapisano."""
+    pon, wynik = poniedzialek(dzien), []
+    hist = historia(db, pon)
+    for d in (pon + timedelta(days=i) for i in range(7)):
+        if d > dzis:
+            break
+        zrobione = [h for h in hist if h["data"] == d]
+        propozycje = [x for x in (trening(db, d) or {"pozycje": []})["pozycje"]
+                      if x["sesja"] in katalog.sesje and x["sesja"] not in {h["sesja"] for h in zrobione}]
+        wynik.append({"data": d, "zrobione": zrobione, "propozycje": propozycje})
+    return wynik
 
 
 def tydzien(db, katalog, dzien):

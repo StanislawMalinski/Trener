@@ -1,21 +1,14 @@
 {% extends "baza.html" %}
-{% import "_wykonanie.html" as w with context %}
 {% block tytul %}Historia{% endblock %}
 {% block tresc %}
 <header class="naglowek"><h1>Historia</h1></header>
 <section>
   <h2>Treningi</h2>
-  <details><summary>Dodaj trening spoza planu dnia</summary>
-    <form method="post" action="/wykonanie">
-      <div class="rzad"><label>Dzień<input type="date" name="data" max="{{ dzis }}" required value="{{ dzis }}"></label>
-      <label>Sesja<select name="sesja">{{ w.sesje() }}</select></label></div>
-      {{ w.pola(60, 5, godzina) }}
-      <button>Zapisz trening</button>
-    </form></details>
+  <p><a class="przycisk" href="/uzupelnij">Uzupełnij treningi</a></p>
   {% if hist %}
   <div class="przewijana"><table>
     <thead><tr><th>Dzień</th><th>Sesja</th><th>Czas</th><th>RPE</th><th>Obciążenie</th><th>Wykonanie</th><th></th></tr></thead>
-    <tbody>{% for h in hist %}<tr><td>{{ h.data|krotka }}</td><td>{{ h.nazwa }}{% if h.notatka %}<small>{{ h.notatka }}</small>{% endif %}</td><td>{{ h.minuty }} min</td><td>{{ h.rpe }}</td><td>{{ h.minuty * h.rpe }}</td><td>{{ WYKONANIE[h.wykonanie] }}</td>
+    <tbody>{% for h in hist %}<tr><td><a href="/uzupelnij?d={{ h.data }}#d-{{ h.data }}">{{ h.data|krotka }}{% if h.data.year != dzis.year %}.{{ h.data.year }}{% endif %}</a></td><td>{{ h.nazwa }}{% if h.notatka %}<small>{{ h.notatka }}</small>{% endif %}</td><td>{{ h.minuty }} min</td><td>{{ h.rpe }}</td><td>{{ h.minuty * h.rpe }}</td><td>{{ WYKONANIE[h.wykonanie] }}</td>
       <td><form method="post" action="/historia/{{ h.id }}/usun"><button class="link" data-pewne="Kliknij, by usunąć">Usuń</button></form></td></tr>{% endfor %}</tbody>
   </table></div>
   <p class="podpis">Obciążenie to RPE × minuty.</p>

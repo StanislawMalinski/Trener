@@ -217,30 +217,47 @@ def wykonanie(f=Depends(formularz)):
     if dzien > teraz().date():
         raise Blad("Nie można zapisać treningu z przyszłości.")
     try:
-        godzina = time.fromisoformat(str(f.get("koniec", "")))
+        # Przy dawnym treningu godziny można nie pamiętać; służy tylko do kolejności w obrębie dnia.
+        godzina = time.fromisoformat(str(f.get("koniec", "")) or ("18:00" if dzien < teraz().date() else ""))
     except ValueError:
         raise Blad("Podaj godzinę zakończenia.") from None
     with baza.polaczenie() as db:
         serwis.zapisz_wykonanie(db, KATALOG, str(f.get("sesja")), dzien, godzina.replace(tzinfo=None), liczba(f, "minuty", "Czas"),
                                 liczba(f, "rpe", "RPE"), str(f.get("wykonanie", "plan")), str(f.get("notatka", "")))
+        zmiana = dzien < teraz().date() and serwis.odswiez_dzis(db, KATALOG, teraz())
+    if f.get("skad") == "uzupelnij":
+        return na(f"/uzupelnij?d={dzien}{'&zmiana=1' if zmiana else ''}#d-{dzien}")
     return na("/" if f.get("skad") == "dzis" else "/historia")
+
+
+@app.get("/uzupelnij")
+def uzupelnij(request: Request, d: str = "", zmiana: str = ""):
+    t = teraz()
+    dzien = min(data(d) if d else t.date(), t.date())
+    if dzien.year < 1970:
+        raise Blad("Podaj datę od 1970 roku.")
+    pon = serwis.poniedzialek(dzien)
+    with baza.polaczenie() as db:
+        dni = serwis.dni_tygodnia(db, KATALOG, dzien, t.date())
+    return strona(request, "uzupelnij", strona="historia", dzien=dzien, dni=dni, zmiana=zmiana == "1", godzina=t.strftime("%H:%M"),
+                  niedziela=pon + timedelta(days=6), poprzedni=pon - timedelta(days=7), nastepny=pon + timedelta(days=7))
 
 
 @app.get("/historia")
 def historia(request: Request):
-    t = teraz()
     with baza.polaczenie() as db:
         wpisy = serwis.poranki(db)
         o = serwis.Ocena(wpisy, serwis.parametry(db))
         oceny = [(d, wpisy[d], o.dzien(d)) for d in sorted(wpisy, reverse=True)[:60]]
-        hist = serwis.historia(db, t.date() - timedelta(days=180), malejaco=True)
-    return strona(request, "historia", hist=hist, oceny=oceny, godzina=t.strftime("%H:%M"))
+        hist = serwis.historia(db, malejaco=True)
+    return strona(request, "historia", hist=hist, oceny=oceny)
 
 
 @app.post("/historia/{hid}/usun")
 def usun_trening(hid: int):
     with baza.polaczenie() as db:
         db.execute("DELETE FROM historia WHERE id = ?", (hid,))
+        serwis.odswiez_dzis(db, KATALOG, teraz())
     return na("/historia")
 
 
