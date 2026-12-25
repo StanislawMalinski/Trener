@@ -1,7 +1,7 @@
-{% macro pola(minuty, rpe, godzina) %}
+{% macro pola(minuty, rpe, godzina, dawny=false) %}
 <div class="rzad">
   <label>Czas (min)<input type="number" name="minuty" min="1" max="960" required value="{{ minuty }}"></label>
-  <label>Koniec<input type="time" name="koniec" required value="{{ godzina }}"></label>
+  <label>Koniec{% if dawny %}, jeśli pamiętasz{% endif %}<input type="time" name="koniec"{% if not dawny %} required value="{{ godzina }}"{% endif %}></label>
   <label>RPE 1–10<input type="number" name="rpe" min="1" max="10" required value="{{ rpe }}"></label>
 </div>
 <label>Jak poszło
@@ -11,5 +11,6 @@
 {% macro sesje(typy="QER") %}
 {% for d in KATALOG.dyscypliny.values() %}<optgroup label="{{ d.nazwa }}">
 {% for s in KATALOG.sesje.values() if s.dyscyplina == d.id and s.typ in typy %}<option value="{{ s.id }}">{{ s.nazwa }} ({{ TYPY[s.typ] }})</option>{% endfor %}
+{% for t in typy %}<option value="inny:{{ d.id }}:{{ t }}">Inna sesja: {{ d.nazwa|lower }} ({{ TYPY[t] }})</option>{% endfor %}
 </optgroup>{% endfor %}
 {% endmacro %}

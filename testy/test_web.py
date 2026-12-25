@@ -74,6 +74,28 @@ def test_bledne_dane_daja_komunikat(k, zmiana):
     assert r.status_code == 400 and "Nie zapisano" in r.text
 
 
+def test_uzupelnianie_historii(k):
+    k.post("/makro", data=MAKRO)
+    assert "Max hangs i boulder na limicie" in k.post("/poranek", data=RANO).text
+    r = k.get("/uzupelnij").text
+    assert "Zapisz zaproponowany: Max hangs" in r and 'id="d-2026-12-21"' in r and 'id="d-2026-12-24"' not in r
+    dawny = {"skad": "uzupelnij", "koniec": "", "minuty": "100", "rpe": "8"}
+    # wczorajsza sesja jakościowa zmienia dzisiejszy trening
+    r = k.post("/wykonanie", data={**dawny, "sesja": "w-sila-hangs", "data": "2026-12-22"})
+    assert r.status_code == 200 and "Zmieniło to dzisiejszy trening" in r.text and "100 min, RPE 8" in r.text
+    assert "palce potrzebują 48 h" in k.get("/").text
+    # trening sprzed roku jest widoczny w historii, a dzisiejszego nie zmienia
+    r = k.post("/wykonanie", data={**dawny, "sesja": "inny:wspinaczka:E", "data": "2025-06-10", "notatka": "Jura"})
+    assert "Zmieniło to" not in r.text and "Jura" in r.text and "Następny tydzień" in r.text
+    assert "10.06.2025" in k.get("/historia").text
+    # usunięcie pomyłki przywraca poprzednią propozycję
+    k.post("/historia/1/usun")
+    assert "palce potrzebują 48 h" not in k.get("/").text
+    assert k.post("/wykonanie", data={**dawny, "sesja": "w-e-arc", "data": "2026-12-24"}).status_code == 400
+    assert k.post("/wykonanie", data={**dawny, "sesja": "w-e-arc", "data": "2026-12-23"}).status_code == 400
+    assert k.get("/uzupelnij?d=0001-01-01").status_code == 400 and k.get("/uzupelnij?d=9999-12-31").status_code == 200
+
+
 def test_ustawienia(k):
     from trener.parametry import DOMYSLNE
     assert k.post("/ustawienia", data={**DOMYSLNE, "dojazd_lina": 40}).status_code == 200

@@ -83,3 +83,33 @@ def test_caly_tydzien_trafia_w_pule(db):
     stan = {t["id"]: {k: (z, c) for k, z, c in t["typy"]} for t in serwis.tydzien(db, K, PON)}
     assert stan["wspinaczka"]["Q"] == (3, 3) and stan["ergometr"]["Q"] == (2, 2)
     assert 7 <= len(serwis.historia(db)) <= 12
+
+
+def test_uzupelnianie_wstecz_w_dowolnej_kolejnosci(db):
+    serwis.dodaj_makro(db, K, "wspinaczka", "Zima", PON, szablon="krotki")
+    z = serwis.mezo_na(db, PON)["wspinaczka"]
+    pierwsza, druga = z["kolejka"][:2]
+    serwis.zapisz_wykonanie(db, K, druga, PON + timedelta(days=2), time(18), 90, 8)
+    assert serwis.glowa(db, z) == pierwsza
+    serwis.zapisz_wykonanie(db, K, pierwsza, PON, time(18), 90, 8)
+    assert serwis._pozycja(db, z["id"]) == 2
+
+
+def test_wczesniejsza_dodatkowa_sesja_nie_przesuwa_kolejki(db):
+    serwis.dodaj_makro(db, K, "wspinaczka", "Zima", PON, szablon="krotki")
+    z = serwis.mezo_na(db, PON)["wspinaczka"]
+    pierwsza, druga = z["kolejka"][:2]
+    for i, s in enumerate((pierwsza, pierwsza, druga)):
+        serwis.zapisz_wykonanie(db, K, s, PON + timedelta(days=i), time(18), 90, 8)
+    assert serwis._pozycja(db, z["id"]) == 2
+
+
+def test_inny_trening_pilnuje_przerwy_dla_palcow(db):
+    serwis.dodaj_makro(db, K, "wspinaczka", "Zima", PON, szablon="krotki")
+    serwis.zapisz_wykonanie(db, K, "inny:wspinaczka:Q", PON, time(18), 120, 8, notatka="Skały")
+    z = serwis.mezo_na(db, PON)["wspinaczka"]
+    assert serwis._pozycja(db, z["id"]) == 0 and "palce" in serwis.historia(db)[0]["obciazenie"]
+    assert all(x["typ"] != "Q" for x in rano(db, PON + timedelta(days=1))["pozycje"])
+    for zle in ("inny:szachy:Q", "inny:wspinaczka:X", "inny:", ""):
+        with pytest.raises(serwis.Blad):
+            serwis.zapisz_wykonanie(db, K, zle, PON, time(18), 60, 5)

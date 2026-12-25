@@ -7,6 +7,8 @@ Plan i sesje układa się z bloków, które można przeciągać, powielać i zag
 - **Plan → Edytuj bloki**: mezocykle w sekwencji i pętlach, a w każdym mezocyklu kolejka sesji jakościowych.
 - **Sesje**: treść sesji z kroków, przerw i pętli. Sesję wbudowaną można zmienić i później przywrócić.
 
+Trening, którego nie zapisano na bieżąco, dodasz w **Historia → Uzupełnij treningi**, także dla dowolnego dnia w przeszłości. Liczy się tak samo jak zapisany w terminie: przesuwa kolejkę sesji jakościowych, a dzisiejszy trening układa się od nowa, jeśli nic dziś jeszcze nie zrobiono.
+
 Gdy brakuje czasu, silnik skraca pętle części głównej o całe serie, a krótkie kroki i przerwy zostawia bez zmian.
 
 ## Uruchomienie
